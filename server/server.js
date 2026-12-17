@@ -62,8 +62,76 @@ if (PROXY_URL) {
   console.log('[Server] 프록시 미사용 (직접 연결)');
 }
 
+// yt-dlp 실행용 Python (2026-12-17): Python 3.12 venv + 최신 yt-dlp. 없으면 시스템 python3
+const YTDLP_VENV_PYTHON = require('path').join(require('os').homedir(), 'yt-dlp-venv', 'bin', 'python');
+const YTDLP_PYTHON = process.env.YTDLP_PYTHON
+  || (require('fs').existsSync(YTDLP_VENV_PYTHON) ? YTDLP_VENV_PYTHON : 'python3');
+console.log('[Server] yt-dlp Python: ' + YTDLP_PYTHON);
+
+// player_client 'default'면 --extractor-args 생략 (yt-dlp 기본 선택)
+const playerClientArgs = (client) =>
+  client === 'default' ? [] : ['--extractor-args', `youtube:player_client=${client}`];
+
+// 2026-12-17: 영상을 임시 폴더에 받아 mp4(H.264+AAC, faststart)로 합침.
+// 성공 시 { filePath, dir, elapsedMs }, 실패/시간초과 시 null, 클라이언트가 끊기면 'CLIENT_GONE'
+const downloadVideoToFile = (url, maxHeight, timeoutMs, res) => new Promise((resolve) => {
+  const startedAt = Date.now();
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ytdl-'));
+  const args = [
+    '-m', 'yt_dlp',
+    '-f', `bv*[height<=${maxHeight}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=${maxHeight}][vcodec^=avc1]+ba/b[height<=${maxHeight}]`,
+    '-S', 'res,vcodec:avc',
+    '--merge-output-format', 'mp4',
+    '--postprocessor-args', 'Merger:-movflags +faststart',
+    '--ffmpeg-location', FFMPEG_CMD === 'ffmpeg' ? (fs.existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg') : FFMPEG_CMD,
+    '--no-warnings', '--no-progress', '--no-playlist',
+    '--retries', '10', '--fragment-retries', '10', '--socket-timeout', '15',
+    '--http-chunk-size', '10M', // 끊김 시 해당 조각만 재시도
+    '-o', path.join(dir, 'video.%(ext)s'),
+    url
+  ];
+  addProxyArgs(args);
+  console.log(`[Server] [VIDEO] Downloading ${maxHeight}p to file...`);
+  const proc = spawn(YTDLP_PYTHON, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  let done = false;
+  const finish = (result) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    res.off('close', onClose);
+    if (!result || result === 'CLIENT_GONE') {
+      try { proc.kill('SIGKILL'); } catch (e) {}
+      fs.rm(dir, { recursive: true, force: true }, () => {});
+    }
+    resolve(result);
+  };
+  const onClose = () => {
+    console.log(`[Server] [VIDEO] Client disconnected during ${maxHeight}p download`);
+    finish('CLIENT_GONE');
+  };
+  res.on('close', onClose);
+  const timer = setTimeout(() => {
+    console.warn(`[Server] [VIDEO] ${maxHeight}p download timed out after ${timeoutMs}ms → fallback`);
+    finish(null);
+  }, timeoutMs);
+  proc.stderr.on('data', (d) => { stderr += d.toString(); });
+  proc.on('error', (e) => { console.error('[Server] [VIDEO] spawn error:', e.message); finish(null); });
+  proc.on('close', (code) => {
+    const filePath = path.join(dir, 'video.mp4');
+    if (code === 0 && fs.existsSync(filePath)) {
+      finish({ filePath, dir, elapsedMs: Date.now() - startedAt });
+    } else {
+      console.error(`[Server] [VIDEO] ${maxHeight}p download failed (code ${code}): ${stderr.trim().split('\n').slice(-2).join(' | ')} → fallback`);
+      finish(null);
+    }
+  });
+});
+
 // yt-dlp 인자 배열에 프록시 옵션 추가하는 헬퍼 함수
 const addProxyArgs = (args) => {
+  // 최신 yt-dlp는 YouTube 처리에 JS 런타임이 필요 → 서버를 실행 중인 node 사용 (2026-12-17)
+  args.push('--js-runtimes', `node:${process.execPath}`);
   if (PROXY_URL) {
     args.push('--proxy', PROXY_URL);
   }
@@ -74,6 +142,7 @@ const addProxyArgs = (args) => {
 // 매 요청마다 랜덤 순서로 시도하여 패턴 감지 방지
 // 더 많은 옵션을 추가하여 차단 확률 감소
 const PLAYER_CLIENTS = [
+  'default',        // yt-dlp가 직접 클라이언트 선택 (2026-12-17: 강제 지정 시 'Format not available' 발생)
   'android',        // 가장 안정적으로 작동 (테스트 결과 확인)
   'ios', 
   'web'
@@ -226,8 +295,9 @@ app.get('/api/test-ip', async (req, res) => {
           const args = [
             '-m', 'yt_dlp',
             '--dump-json',
+            '--ignore-no-formats-error', // 일부 영상 'Requested format is not available' 방지 (2026-12-06)
             '--no-warnings',
-            '--extractor-args', `youtube:player_client=${playerClient}`,
+            ...playerClientArgs(playerClient),
             '--user-agent', userAgent,
             '--no-check-certificate',
             '--retries', '3',
@@ -236,7 +306,7 @@ app.get('/api/test-ip', async (req, res) => {
             testUrl
           ];
           addProxyArgs(args);
-          const ytdlpProcess = spawn('python3', args, {
+          const ytdlpProcess = spawn(YTDLP_PYTHON, args, {
             stdio: ['ignore', 'pipe', 'pipe']
           });
           
@@ -381,8 +451,9 @@ app.post('/api/video-info', async (req, res) => {
         const args = [
           '-m', 'yt_dlp',
           '--dump-json',
+          '--ignore-no-formats-error', // 일부 영상 'Requested format is not available' 방지 (2026-12-06)
           '--no-warnings',
-          '--extractor-args', `youtube:player_client=${playerClient}`,
+          ...playerClientArgs(playerClient),
           '--user-agent', userAgent,
           '--no-check-certificate',
           '--retries', '3',
@@ -398,7 +469,7 @@ app.post('/api/video-info', async (req, res) => {
           url
         ];
         addProxyArgs(args);
-        const ytdlpProcess = spawn('python3', args, {
+        const ytdlpProcess = spawn(YTDLP_PYTHON, args, {
           stdio: ['ignore', 'pipe', 'pipe']
         });
         
@@ -451,7 +522,9 @@ app.post('/api/video-info', async (req, res) => {
     }
     
     // 파일 크기 정보 추출 (filesize, filesize_approx, filesize_estimate 순으로 시도)
-    const filesize = info.filesize || info.filesize_approx || info.filesize_estimate || null;
+    // 2026-12-17: 최신 yt-dlp는 최고화질(bestvideo+bestaudio) 기준 크기를 채워 보내서 실제 다운로드 크기와 다름
+    // → 앱이 이 값을 expectedSize(Content-Length)로 쓰면 다운로드가 "미완료"로 실패함. 예전처럼 null 반환 (chunked 전송)
+    const filesize = null;
     
     console.log('[Server] Video info - filesize:', filesize, 'bytes');
     if (filesize) {
@@ -533,13 +606,39 @@ app.get('/api/download/video', async (req, res) => {
       return;
     }
 
+    // 2026-12-17: 720p(H.264) 우선. 서버에 파일로 받아 mp4로 합친 뒤 Content-Length와 함께 전송.
+    // 실패하거나 시간 초과(50초) 시 아래 기존 방식(360p 스트리밍)으로 폴백.
+    const hdFile = await downloadVideoToFile(url, 720, 50 * 1000, res);
+    if (hdFile === 'CLIENT_GONE') return;
+    if (hdFile) {
+      try {
+        const { size } = fs.statSync(hdFile.filePath);
+        console.log(`[Server] ✅ 720p file ready: ${(size / 1024 / 1024).toFixed(1)}MB in ${hdFile.elapsedMs}ms → sending`);
+        const hdHeaders = { ...videoHeaders, 'Content-Length': size };
+        delete hdHeaders['Transfer-Encoding'];
+        res.writeHead(200, hdHeaders);
+        const stream = fs.createReadStream(hdFile.filePath);
+        const cleanup = () => fs.rm(hdFile.dir, { recursive: true, force: true }, () => {});
+        stream.on('close', cleanup);
+        res.on('close', () => { stream.destroy(); cleanup(); });
+        stream.on('error', (e) => { console.error('[Server] 720p file stream error:', e.message); res.destroy(); });
+        stream.pipe(res);
+        stream.on('end', () => console.log('[Server] ✅ Video stream completed with 720p file'));
+        return;
+      } catch (e) {
+        console.error('[Server] 720p file send failed, falling back:', e.message);
+        fs.rm(hdFile.dir, { recursive: true, force: true }, () => {});
+        if (res.headersSent) return res.end();
+      }
+    }
+
     console.log('[Server] Downloading video:', url, 'quality:', quality, useContentLength ? `Content-Length: ${expectedSizeNum}` : 'chunked');
     // 다운로드 시작 전 지연 (패턴 감지 방지) - 더 긴 지연
     await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
     res.writeHead(200, videoHeaders);
 
     // android를 먼저 시도 (가장 안정적), 실패 시 나머지 랜덤 순서로 시도
-    const androidFirst = ['android', ...shuffleArray(PLAYER_CLIENTS.filter(c => c !== 'android'))];
+    const androidFirst = ['default', ...shuffleArray(PLAYER_CLIENTS.filter(c => c !== 'default'))]; // default 먼저 (2026-12-17)
     console.log(`[Server] Trying player_clients: ${androidFirst.join(' -> ')}`);
     
     let lastError = null;
@@ -559,7 +658,7 @@ app.get('/api/download/video', async (req, res) => {
           '--merge-output-format', 'mp4',
           '--no-warnings',
           '--progress',
-          '--extractor-args', `youtube:player_client=${playerClient}`,
+          ...playerClientArgs(playerClient),
           '--retries', '3',
           '--fragment-retries', '3',
           '--socket-timeout', '30',
@@ -578,7 +677,7 @@ app.get('/api/download/video', async (req, res) => {
           url
         ];
         addProxyArgs(args);
-        const ytdlpProcess = spawn('python3', args, {
+        const ytdlpProcess = spawn(YTDLP_PYTHON, args, {
           stdio: ['ignore', 'pipe', 'pipe']
         });
         
@@ -917,7 +1016,7 @@ app.get('/api/download/audio', async (req, res) => {
     let formatSelector = 'bestaudio/best[height<=240]/bestvideo[height<=240]+bestaudio/best[height<=360]/bestvideo[height<=360]+bestaudio/best[height<=480]/bestvideo[height<=480]+bestaudio/best[height<=720]/bestvideo[height<=720]+bestaudio/best';
     
     // android를 먼저 시도 (가장 안정적), 실패 시 나머지 랜덤 순서로 시도
-    const androidFirst = ['android', ...shuffleArray(PLAYER_CLIENTS.filter(c => c !== 'android'))];
+    const androidFirst = ['default', ...shuffleArray(PLAYER_CLIENTS.filter(c => c !== 'default'))]; // default 먼저 (2026-12-17)
     console.log(`[Server] Trying player_clients: ${androidFirst.join(' -> ')}`);
     
     let lastError = null;
@@ -934,7 +1033,7 @@ app.get('/api/download/audio', async (req, res) => {
           '-f', formatSelector,
           '--no-warnings',
           '--progress',
-          '--extractor-args', `youtube:player_client=${playerClient}`,
+          ...playerClientArgs(playerClient),
           '--retries', '3',
           '--fragment-retries', '3',
           '--socket-timeout', '30',
@@ -959,7 +1058,7 @@ app.get('/api/download/audio', async (req, res) => {
           url
         ];
         addProxyArgs(args);
-        const ytdlpProcess = spawn('python3', args, {
+        const ytdlpProcess = spawn(YTDLP_PYTHON, args, {
           stdio: ['ignore', 'pipe', 'pipe']
         });
         
