@@ -981,26 +981,25 @@ async function sendWebAudio(res, url, title) {
     // m4a 를 먼저 받고, 유튜브가 m4a 만 막으면(403) 다른 형식으로 받아 아래에서 바꾼다
     const M4A_FIRST = 'bestaudio[ext=m4a]/bestaudio/best[height<=360]/best';
     const NOT_M4A = 'bestaudio[ext!=m4a]/best[height<=360]/best';
-    // null = yt-dlp 가 알아서 고르는 방식
-    const tries = ['android', null, 'ios', 'web'].flatMap((c) => [[c, M4A_FIRST], [c, NOT_M4A]]);
+    const tries = PLAYER_CLIENTS.flatMap((c) => [[c, M4A_FIRST], [c, NOT_M4A]]);
     for (const [playerClient, format] of tries) {
       if (job.gone) return true;
       if (format === NOT_M4A && !/403/.test(lastError?.message || '')) continue;
       try {
         const args = ['-m', 'yt_dlp', '-f', format, '--no-warnings', '--no-progress', '--no-playlist',
           '--retries', '3', '--fragment-retries', '3', '--socket-timeout', '30', '--http-chunk-size', '10M', '--no-check-certificate'];
-        if (playerClient) args.push('--extractor-args', `youtube:player_client=${playerClient}`);
+        args.push(...playerClientArgs(playerClient));
         addProxyArgs(args);
         args.push('-o', path.join(dir, 'source.%(ext)s'), '--', url);
-        await runTool('python3', args, job);
+        await runTool(YTDLP_PYTHON, args, job);
         const name = (await fs.promises.readdir(dir)).find((f) => f.startsWith('source.') && !/\.(part|ytdl)$/.test(f));
         if (!name) throw new Error('받은 파일이 없습니다.');
         source = path.join(dir, name);
-        console.log(`[Server] [WEB AUDIO] ${playerClient || 'default'} 로 받음: ${name}`);
+        console.log(`[Server] [WEB AUDIO] ${playerClient} 로 받음: ${name}`);
         break;
       } catch (e) {
         lastError = e;
-        console.warn(`[Server] [WEB AUDIO] ${playerClient || 'default'} 실패: ${e.message}`);
+        console.warn(`[Server] [WEB AUDIO] ${playerClient} 실패: ${e.message}`);
       }
     }
     if (job.gone) return true;
