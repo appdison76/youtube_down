@@ -1,343 +1,143 @@
-// YouTube 검색 기능
-const searchInput = document.getElementById('search-input');
-const searchBtn = document.getElementById('search-btn');
-const searchClearBtn = document.getElementById('search-clear-btn');
-const searchResults = document.getElementById('search-results');
-const searchSuggestions = document.getElementById('search-suggestions');
-
-function updateSearchClearVisibility() {
-    searchClearBtn.style.display = searchInput.value.trim() ? 'flex' : 'none';
-}
-
-// 자동완성: 최근 검색어 + 서버 추천 (끄기 가능, 앱과 동일)
-let suggestDebounceTimer = null;
-const SUGGEST_DEBOUNCE_MS = 280;
+// 찾기: 검색어와 YouTube 링크를 한 칸에서 처리
+const searchInput = $('search-input');
+const searchClearBtn = $('search-clear-btn');
+const searchResults = $('search-results');
+const searchSuggestions = $('search-suggestions');
 const RECENT_SEARCHES_KEY = 'webapp_recent_searches';
 const MAX_RECENT_SEARCHES = 15;
-const AUTCOMPLETE_ENABLED_KEY = 'webapp_autocomplete_enabled';
+const AUTOCOMPLETE_KEY = 'webapp_autocomplete_enabled';
 
-function isAutocompleteEnabled() {
-    try {
-        var v = localStorage.getItem(AUTCOMPLETE_ENABLED_KEY);
-        if (v === null) return true;
-        return v === 'true';
-    } catch (e) { return true; }
-}
-function setAutocompleteEnabled(enabled) {
-    try { localStorage.setItem(AUTCOMPLETE_ENABLED_KEY, enabled ? 'true' : 'false'); } catch (e) {}
+/** YouTube 링크면 영상 ID, 아니면 null. 앱에서 넘어온 잘린 주소도 받는다 */
+function parseYoutubeId(raw) {
+    let u = (raw || '').trim();
+    if (u.startsWith(':om/') || u.startsWith('om/')) u = 'https://www.youtub' + u;
+    if (u.startsWith('be.com/')) u = 'https://www.youtu' + u;
+    const m = u.match(/(?:youtube\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:shorts|live|embed)\/|youtube\.com\/watch\?(?:[^\s#]*&)?v=|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
+    return m ? m[1] : null;
 }
 
 function getRecentSearches() {
-    try {
-        var raw = localStorage.getItem(RECENT_SEARCHES_KEY);
-        if (!raw) return [];
-        var arr = JSON.parse(raw);
-        return Array.isArray(arr) ? arr : [];
-    } catch (e) { return []; }
+    try { const a = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function setRecentSearches(list) {
+    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(list.slice(0, MAX_RECENT_SEARCHES))); } catch (e) {}
+}
+function isAutocompleteEnabled() {
+    try { return localStorage.getItem(AUTOCOMPLETE_KEY) !== 'false'; } catch (e) { return true; }
 }
 
-function saveRecentSearch(query) {
-    if (!query || !query.trim()) return;
-    var q = query.trim();
-    var arr = getRecentSearches();
-    arr = arr.filter(function (item) { return item !== q; });
-    arr.unshift(q);
-    arr = arr.slice(0, MAX_RECENT_SEARCHES);
-    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(arr)); } catch (e) {}
-}
-
-function removeRecentSearch(text) {
-    if (!text || !String(text).trim()) return;
-    var q = String(text).trim();
-    var arr = getRecentSearches().filter(function (item) { return item !== q; });
-    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(arr)); } catch (e) {}
-}
-
+// 검색어 추천
+let suggestTimer = null;
 function hideSuggestions() {
-    searchSuggestions.style.display = 'none';
-    searchSuggestions.innerHTML = '';
+    clearTimeout(suggestTimer);
+    searchSuggestions.hidden = true;
 }
-
-function escapeForSuggest(s) {
-    return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function updateSuggestions() {
+    hideSuggestions();
+    const q = searchInput.value.trim();
+    if (!q || !isAutocompleteEnabled() || parseYoutubeId(q)) return;
+    suggestTimer = setTimeout(async () => {
+        const recent = getRecentSearches().filter(t => t.toLowerCase().includes(q.toLowerCase())).slice(0, 4);
+        const server = (await getSearchSuggestions(q)).filter(t => typeof t === 'string' && !recent.includes(t));
+        if (searchInput.value.trim() !== q || document.activeElement !== searchInput) return;
+        const item = (t, ic) => `<div><button type="button" class="suggest" data-q="${esc(t)}">${icon(ic)}<span>${esc(t)}</span></button></div>`;
+        searchSuggestions.innerHTML = recent.map(t => item(t, 'clock')).join('') + server.map(t => item(t, 'search')).join('');
+        searchSuggestions.hidden = !searchSuggestions.innerHTML;
+    }, 280);
 }
-function unescapeSuggest(val) {
-    return (val || '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-}
-
-var lastSuggestionsServer = [];
-
-function showSuggestions(opts) {
-    var recent = opts && Array.isArray(opts.recent) ? opts.recent : [];
-    var server = opts && Array.isArray(opts.server) ? opts.server : [];
-    lastSuggestionsServer = server;
-    if (recent.length === 0 && server.length === 0) {
-        hideSuggestions();
-        return;
-    }
-    var html = '';
-    if (recent.length > 0) {
-        html += '<div class="search-suggestions-label"><ion-icon name="time-outline"></ion-icon> 최근 검색</div>';
-        recent.forEach(function (text) {
-            var escaped = escapeForSuggest(text);
-            html += '<div class="search-suggestions-item search-suggestions-recent" role="option" data-value="' + escaped + '">' +
-                '<ion-icon name="time-outline"></ion-icon><span class="search-suggestions-text">' + escaped + '</span>' +
-                '<button type="button" class="search-suggestions-delete" title="삭제" aria-label="삭제" data-value="' + escaped + '"><ion-icon name="close-circle"></ion-icon></button></div>';
-        });
-    }
-    if (server.length > 0) {
-        html += '<div class="search-suggestions-label"><ion-icon name="flash-outline"></ion-icon> 추천</div>';
-        server.forEach(function (text) {
-            var escaped = escapeForSuggest(text);
-            html += '<div class="search-suggestions-item search-suggestions-server" role="option" data-value="' + escaped + '"><ion-icon name="flash-outline"></ion-icon><span class="search-suggestions-text">' + escaped + '</span></div>';
-        });
-    }
-    searchSuggestions.innerHTML = html;
-    searchSuggestions.style.display = 'block';
-
-    searchSuggestions.querySelectorAll('.search-suggestions-item').forEach(function (el) {
-        el.addEventListener('click', function (e) {
-            if (e.target.closest('.search-suggestions-delete')) return;
-            e.preventDefault();
-            var val = el.getAttribute('data-value');
-            if (val != null) {
-                searchInput.value = unescapeSuggest(val);
-                hideSuggestions();
-                searchInput.focus();
-            }
-        });
-    });
-
-    searchSuggestions.querySelectorAll('.search-suggestions-delete').forEach(function (btn) {
-        btn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var val = btn.getAttribute('data-value');
-            if (val == null) return;
-            var text = unescapeSuggest(val);
-            removeRecentSearch(text);
-            var q = searchInput.value.trim();
-            var newRecent = getRecentSearches();
-            if (q.length > 0) newRecent = newRecent.filter(function (item) { return (item || '').toLowerCase().indexOf(q.toLowerCase()) !== -1; });
-            showSuggestions({ recent: newRecent, server: lastSuggestionsServer });
-        });
-    });
-}
-
-function showSuggestionsFlat(list) {
-    if (!list || list.length === 0) {
-        hideSuggestions();
-        return;
-    }
-    showSuggestions({ recent: list, server: [] });
-}
-
-function onSearchInputForSuggest() {
-    if (!isAutocompleteEnabled()) {
-        hideSuggestions();
-        return;
-    }
-    var q = searchInput.value.trim();
-    if (q.length === 0) {
-        var recent = getRecentSearches();
-        showSuggestions({ recent: recent, server: [] });
-        return;
-    }
-    if (suggestDebounceTimer) clearTimeout(suggestDebounceTimer);
-    suggestDebounceTimer = setTimeout(async function () {
-        suggestDebounceTimer = null;
-        if (searchInput.value.trim() !== q) return;
-        try {
-            var recent = getRecentSearches().filter(function (item) {
-                return (item || '').toLowerCase().indexOf(q.toLowerCase()) !== -1;
-            });
-            var serverList = typeof getSearchSuggestions === 'function' ? await getSearchSuggestions(q) : [];
-            if (searchInput.value.trim() !== q) return;
-            var seen = {};
-            var recentFiltered = [];
-            recent.forEach(function (s) {
-                if (!seen[s]) { seen[s] = true; recentFiltered.push(s); }
-            });
-            var serverFiltered = (Array.isArray(serverList) ? serverList : []).filter(function (s) {
-                if (seen[s]) return false;
-                seen[s] = true;
-                return true;
-            });
-            showSuggestions({ recent: recentFiltered, server: serverFiltered });
-        } catch (err) {
-            console.warn('자동완성 오류:', err);
-            hideSuggestions();
-        }
-    }, SUGGEST_DEBOUNCE_MS);
-}
-
-searchInput.addEventListener('input', function () {
-    updateSearchClearVisibility();
-    onSearchInputForSuggest();
-});
-searchInput.addEventListener('paste', function () { setTimeout(function () { updateSearchClearVisibility(); onSearchInputForSuggest(); }, 0); });
-
-// 포커스 시에는 레이어 안 띄움 → 검색 후 결과를 가리지 않음. 입력/붙여넣기할 때만 표시
-searchInput.addEventListener('blur', function () {
-    setTimeout(hideSuggestions, 180);
-});
-searchInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') hideSuggestions();
-    if (e.key === 'Enter') hideSuggestions();
+// 누르는 순간 입력칸 포커스가 빠져 목록이 먼저 닫히는 것을 막는다
+searchSuggestions.addEventListener('pointerdown', (e) => e.preventDefault());
+searchSuggestions.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (b) runSearch(b.dataset.q);
 });
 
-searchClearBtn.addEventListener('click', function () {
+searchInput.addEventListener('input', () => {
+    searchClearBtn.hidden = !searchInput.value;
+    updateSuggestions();
+});
+searchInput.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideSuggestions(); });
+searchInput.addEventListener('paste', () => setTimeout(() => {
+    if (parseYoutubeId(searchInput.value)) runSearch(searchInput.value);
+}, 0));
+$('search-form').addEventListener('submit', (e) => { e.preventDefault(); runSearch(searchInput.value); });
+searchClearBtn.addEventListener('click', () => {
     searchInput.value = '';
+    showSearchHome();
     searchInput.focus();
-    searchClearBtn.style.display = 'none';
+});
+$('paste-btn').addEventListener('click', async () => {
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch (e) {
+        searchInput.focus();
+        toast('입력칸을 길게 눌러 붙여넣어 주세요');
+        return;
+    }
+    if (parseYoutubeId(text)) runSearch(text);
+    else toast('복사한 YouTube 링크가 없어요');
+});
+
+let searchSeq = 0;
+function showSearchHome() {
+    searchSeq++;
     searchResults.innerHTML = '';
+    searchClearBtn.hidden = true;
     hideSuggestions();
-});
-
-// 자동완성 켜기/끄기 토글 (앱과 동일)
-var autocompleteToggle = document.getElementById('search-autocomplete-toggle');
-if (autocompleteToggle) {
-    autocompleteToggle.checked = isAutocompleteEnabled();
-    autocompleteToggle.addEventListener('change', function () {
-        setAutocompleteEnabled(autocompleteToggle.checked);
-        if (!autocompleteToggle.checked) hideSuggestions();
-    });
+    $('search-home').hidden = false;
+    const recent = getRecentSearches();
+    $('recent-searches').hidden = !recent.length;
+    $('recent-chips').innerHTML = recent.slice(0, 8).map(t => `<button type="button" class="chip" data-q="${esc(t)}">${esc(t)}</button>`).join('');
+    const videos = getRecentVideos();
+    $('recent-videos').hidden = !videos.length;
+    renderVideos($('recent-videos-list'), videos.slice(0, 5));
 }
+$('recent-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (b) runSearch(b.dataset.q);
+});
+$('recent-clear').addEventListener('click', () => { setRecentSearches([]); showSearchHome(); });
 
-searchBtn.addEventListener('click', function () {
+const formatSize = (n) => typeof n === 'number' && n > 0
+    ? '약 ' + (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB') : '';
+
+async function runSearch(text) {
+    const q = (text || '').trim();
+    if (!q) return;
+    const seq = ++searchSeq;
+    const videoId = parseYoutubeId(q);
+    searchInput.value = videoId ? watchUrl(videoId) : q; // 공유 문구가 섞인 링크는 주소만 남긴다
+    searchInput.blur();
+    searchClearBtn.hidden = false;
     hideSuggestions();
-    performSearch();
-});
-searchInput.addEventListener('keypress', function (e) {
-    if (e.key === 'Enter') {
-        hideSuggestions();
-        performSearch();
-    }
-});
-
-async function performSearch() {
-    const query = searchInput.value.trim();
-    if (!query) return;
-
-    saveRecentSearch(query);
-
-    searchResults.innerHTML = '<p>검색 중...</p>';
-    
+    $('search-home').hidden = true;
+    const say = (t) => { searchResults.innerHTML = `<p class="empty">${t}</p>`; };
+    say(videoId ? '영상을 불러오고 있어요' : '찾고 있어요');
     try {
-        const data = await searchYouTube(query);
-        
-        if (!data.items || data.items.length === 0) {
-            searchResults.innerHTML = '<p>검색 결과가 없습니다.</p>';
-            return;
-        }
-        
-        const thumbUrl = (s) => (s && s.thumbnails && (s.thumbnails.medium || s.thumbnails.default)) ? (s.thumbnails.medium || s.thumbnails.default).url : '';
-        searchResults.innerHTML = data.items.map(item => {
-            const videoId = item.id && item.id.videoId ? item.id.videoId : item.id;
-            if (!videoId) return '';
-            const url = `https://www.youtube.com/watch?v=${videoId}`;
-            const thumb = thumbUrl(item.snippet);
-            const title = (item.snippet && item.snippet.title) || '';
-            const channel = (item.snippet && item.snippet.channelTitle) || '';
-            return `
-                <div class="youtube-result-card search-result-card card-clickable" data-video-id="${videoId}" data-url="${url.replace(/"/g, '&quot;')}">
-                    ${thumb ? `<img src="${thumb}" alt="" class="youtube-card-thumbnail" />` : '<div class="youtube-card-thumbnail placeholder"></div>'}
-                    <div class="youtube-card-content">
-                        <h4 class="youtube-card-title">${title}</h4>
-                        <p class="youtube-card-channel">${channel}</p>
-                        <div class="youtube-card-actions">
-                            <button type="button" class="card-btn card-btn-favorite" data-video-id="${videoId}" data-title="${(title || '').replace(/"/g, '&quot;')}" data-channel="${(channel || '').replace(/"/g, '&quot;')}" data-thumb="${(thumb || '').replace(/"/g, '&quot;')}" data-url="${url.replace(/"/g, '&quot;')}">☆ 찜하기</button>
-                            ${window.__FROM_APP__ ? `<button type="button" class="card-btn card-btn-play-only" data-url="${url.replace(/"/g, '&quot;')}"><ion-icon name="play-circle-outline"></ion-icon> 재생</button>` : `<button type="button" class="card-btn card-btn-download-video" data-url="${url.replace(/"/g, '&quot;')}" data-title="${(title || '').replace(/"/g, '&quot;')}"><ion-icon name="download-outline"></ion-icon> 영상</button><button type="button" class="card-btn card-btn-download-audio" data-url="${url.replace(/"/g, '&quot;')}" data-title="${(title || '').replace(/"/g, '&quot;')}"><ion-icon name="download-outline"></ion-icon> 음악</button>`}
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        // 카드 클릭 시 유튜브 재생 (버튼 클릭은 제외)
-        searchResults.querySelectorAll('.youtube-result-card.card-clickable').forEach(card => {
-            card.addEventListener('click', (e) => {
-                if (e.target.closest('button')) return;
-                const url = card.dataset.url;
-                if (url) window.open(url, '_blank');
-            });
-        });
-        // 찜 상태 표시 (비찜=☆, 찜=★ 노란 배경)
-        for (const card of searchResults.querySelectorAll('.youtube-result-card')) {
-            const videoId = card.dataset.videoId;
-            const btn = card.querySelector('.card-btn-favorite');
-            if (btn && typeof hasItem === 'function') {
-                const isFav = await hasItem(videoId);
-                btn.textContent = isFav ? '★ 찜함' : '☆ 찜하기';
-                btn.classList.toggle('is-favorited', !!isFav);
-                if (isFav) {
-                    btn.style.background = '#F9A825';
-                    btn.style.color = '#fff';
-                    btn.style.borderColor = '#F9A825';
-                } else {
-                    btn.style.background = '';
-                    btn.style.color = '';
-                    btn.style.borderColor = '';
-                }
-            }
-        }
-        if (window.__FROM_APP__) {
-            searchResults.querySelectorAll('.card-btn-play-only').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const url = btn.dataset.url;
-                    if (url) window.open(url, '_blank');
-                });
-            });
+        let videos;
+        if (videoId) {
+            const info = await getVideoInfo(watchUrl(videoId));
+            videos = [{ id: videoId, title: decodeEntities(info.title), author: decodeEntities(info.author), thumbnail: info.thumbnail || '', url: watchUrl(videoId), sizeText: formatSize(info.filesize || info.filesize_approx) }];
         } else {
-            searchResults.querySelectorAll('.card-btn-download-video').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const url = btn.dataset.url;
-                    const title = btn.dataset.title || 'video';
-                    try {
-                        const base = await getDownloadBaseUrl();
-                        window.open(base + '/api/download/video?url=' + encodeURIComponent(url) + '&quality=highestvideo&title=' + encodeURIComponent(title) + '&client=web-app', '_blank');
-                    } catch (err) { console.error(err); alert('다운로드에 실패했습니다.'); }
-                });
-            });
-            searchResults.querySelectorAll('.card-btn-download-audio').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const url = btn.dataset.url;
-                    const title = btn.dataset.title || 'audio';
-                    try {
-                        const base = await getDownloadBaseUrl();
-                        window.open(base + '/api/download/audio?url=' + encodeURIComponent(url) + '&quality=highestaudio&title=' + encodeURIComponent(title) + '&client=web-app', '_blank');
-                    } catch (err) { console.error(err); alert('다운로드에 실패했습니다.'); }
-                });
-            });
+            setRecentSearches([q, ...getRecentSearches().filter(t => t !== q)]);
+            videos = ((await searchYouTube(q)).items || []).map(toVideo).filter(Boolean);
         }
-        searchResults.querySelectorAll('.card-btn-favorite').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                const videoId = btn.dataset.videoId;
-                const isFav = typeof hasItem === 'function' && (await hasItem(videoId));
-                if (isFav && typeof removeItem === 'function') {
-                    await removeItem(videoId);
-                    btn.textContent = '☆ 찜하기';
-                    btn.classList.remove('is-favorited');
-                    btn.style.background = '';
-                    btn.style.color = '';
-                    btn.style.borderColor = '';
-                } else if (typeof addItem === 'function') {
-                    await addItem({ id: videoId, title: btn.dataset.title || '', author: btn.dataset.channel || '', thumbnail: btn.dataset.thumb || '', url: btn.dataset.url || '', type: 'favorite' });
-                    btn.textContent = '★ 찜함';
-                    btn.classList.add('is-favorited');
-                    btn.style.background = '#F9A825';
-                    btn.style.color = '#fff';
-                    btn.style.borderColor = '#F9A825';
-                }
-            });
-        });
-        
-    } catch (error) {
-        console.error('검색 실패:', error);
-        searchResults.innerHTML = '<p>검색에 실패했습니다.</p>';
+        if (seq !== searchSeq) return;
+        if (!videos.length) { say('찾은 영상이 없어요. 다른 말로 찾아보세요.'); return; }
+        const list = document.createElement('div');
+        list.className = 'rows';
+        await renderVideos(list, videos);
+        if (seq === searchSeq) searchResults.replaceChildren(list);
+    } catch (e) {
+        console.error('[찾기] 실패:', e);
+        if (seq !== searchSeq) return;
+        if (/429/.test(e.message)) say('오늘 검색할 수 있는 횟수를 다 썼어요. YouTube 링크를 붙여넣으면 계속 찾을 수 있어요.');
+        else say(videoId ? '영상을 불러오지 못했어요. 링크를 확인하고 다시 해 주세요.' : '찾지 못했어요. 잠시 뒤 다시 해 주세요.');
     }
 }
+
+const autocompleteToggle = $('search-autocomplete-toggle');
+autocompleteToggle.checked = isAutocompleteEnabled();
+autocompleteToggle.addEventListener('change', () => {
+    try { localStorage.setItem(AUTOCOMPLETE_KEY, String(autocompleteToggle.checked)); } catch (e) {}
+});

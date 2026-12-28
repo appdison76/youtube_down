@@ -1,150 +1,134 @@
-// 찜하기만 관리
-const libraryItems = document.getElementById('library-items');
-const librarySearch = document.getElementById('library-search');
-const libraryClearBtn = document.getElementById('library-clear-btn');
+// 보관함: 담은 노래, 찾은 기록, 그룹
+const libraryItems = $('library-items');
+const librarySearch = $('library-search');
+const libraryFootBtn = $('library-foot-btn');
+let libraryView = 'saved';
+let activeGroup = null;
 
-function updateLibraryClearVisibility() {
-    libraryClearBtn.style.display = librarySearch.value.trim() ? 'flex' : 'none';
+function formatWhen(ts) {
+    const d = new Date(ts);
+    const time = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const ago = Math.round((day(new Date()) - day(d)) / 86400000);
+    if (ago === 0) return '오늘 ' + time;
+    if (ago === 1) return '어제';
+    return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
 }
-librarySearch.addEventListener('input', updateLibraryClearVisibility);
-librarySearch.addEventListener('paste', () => setTimeout(updateLibraryClearVisibility, 0));
 
-libraryClearBtn.addEventListener('click', () => {
-    librarySearch.value = '';
-    librarySearch.focus();
-    libraryClearBtn.style.display = 'none';
-    loadLibraryItems();
+/** 찾은 노래 목록. 누르면 그 노래로 다시 찾는다 */
+function renderSongs(el, songs, { removable = false } = {}) {
+    el.innerHTML = songs.map(s => `<div class="row">
+        <button type="button" class="row-main" data-song="${esc([s.title, s.artist].filter(Boolean).join(' '))}">
+            ${thumbHtml(s.thumbnail)}
+            <span class="row-text"><span class="row-title">${esc(s.title)}</span><span class="row-sub">${esc([s.artist, formatWhen(s.timestamp)].filter(Boolean).join(' · '))}</span></span>
+        </button>
+        <div class="row-actions">
+            ${s.url ? `<a class="icon-btn" style="color:inherit" href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="YouTube에서 듣기">${icon('play')}</a>` : ''}
+            ${removable ? `<button type="button" class="icon-btn" data-remove-song="${s.id}" aria-label="기록에서 지우기">${icon('close')}</button>` : ''}
+        </div>
+    </div>`).join('');
+}
+document.addEventListener('click', async (e) => {
+    const song = e.target.closest('[data-song]');
+    if (song) { showPage('search'); runSearch(song.dataset.song); return; }
+    const del = e.target.closest('[data-remove-song]');
+    if (del) { await removeHistory(Number(del.dataset.removeSong)); loadLibrary(); }
 });
 
-// 검색 이벤트
-librarySearch.addEventListener('input', async () => {
-    const query = librarySearch.value.trim();
-    if (query) {
-        const allFavorites = await getAllItems('favorite');
-        const lowerQuery = query.toLowerCase();
-        const results = allFavorites.filter(item =>
-            item.title?.toLowerCase().includes(lowerQuery) ||
-            item.author?.toLowerCase().includes(lowerQuery) ||
-            item.artist?.toLowerCase().includes(lowerQuery)
-        );
-        displayItems(results);
-    } else {
-        loadLibraryItems();
-    }
-});
-
-// 찜하기 목록 로드
-async function loadLibraryItems() {
-    libraryItems.innerHTML = '<p>로딩 중...</p>';
+async function loadLibrary() {
+    const q = librarySearch.value.trim().toLowerCase();
+    const match = (...f) => !q || f.some(t => decodeEntities(t).toLowerCase().includes(q));
+    const saved = libraryView === 'saved';
+    document.querySelectorAll('.segments button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === libraryView));
+    $('group-chips').hidden = !saved;
+    libraryFootBtn.hidden = true;
     try {
-        const items = await getAllItems('favorite');
-        displayItems(items);
-    } catch (error) {
-        console.error('찜하기 로드 실패:', error);
-        libraryItems.innerHTML = '<p>찜한 항목을 불러오는데 실패했습니다.</p>';
+        if (saved) {
+            const [all, groups] = await Promise.all([getAllItems('favorite'), getGroups()]);
+            if (!groups.some(g => g.id === activeGroup)) activeGroup = null;
+            $('group-chips').innerHTML = [{ id: '', name: '전체' }, ...groups].map(g =>
+                `<button type="button" class="chip" data-group="${g.id}" aria-pressed="${(g.id || null) === activeGroup}">${esc(g.name)}</button>`).join('')
+                + '<button type="button" class="chip" data-group="new">+ 그룹</button>';
+            const items = all.filter(i => (!activeGroup || (i.groupIds || []).includes(activeGroup)) && match(i.title, i.author, i.artist))
+                .map(i => ({ ...i, title: decodeEntities(i.title), author: decodeEntities(i.author || i.artist) }));
+            if (items.length) await renderVideos(libraryItems, items, { grouping: true });
+            else libraryItems.innerHTML = `<p class="empty">${q ? '찾는 노래가 없어요.' : activeGroup ? '이 그룹은 비어 있어요. 노래 옆의 폴더를 눌러 넣어 보세요.' : '마음에 드는 노래의 하트를 누르면 여기에 모여요.'}</p>`;
+            libraryFootBtn.hidden = !activeGroup;
+            libraryFootBtn.textContent = '이 그룹 지우기';
+        } else {
+            const songs = (await getHistory()).filter(s => match(s.title, s.artist));
+            if (songs.length) renderSongs(libraryItems, songs, { removable: true });
+            else libraryItems.innerHTML = `<p class="empty">${q ? '찾는 노래가 없어요.' : '듣기로 찾은 노래가 여기에 남아요.'}</p>`;
+            libraryFootBtn.hidden = !songs.length || !!q;
+            libraryFootBtn.textContent = '찾은 기록 모두 지우기';
+        }
+    } catch (e) {
+        console.error('[보관함]', e);
+        libraryItems.innerHTML = '<p class="empty">보관함을 열지 못했어요. 페이지를 새로고침해 주세요.</p>';
     }
 }
 
-// 항목 표시: 검색 카드와 동일한 모양, 카드 클릭 = 유튜브 재생, 영상/음악 받기(다운로드 탭 이동 없음) / 찜삭제
-function displayItems(items) {
-    if (items.length === 0) {
-        libraryItems.innerHTML = '<p class="library-empty-message">찜한 항목이 없습니다.</p>';
-        return;
-    }
-    libraryItems.innerHTML = items.map(function (item) {
-        var url = (item.url || '').replace(/"/g, '&quot;');
-        var title = (item.title || '').replace(/"/g, '&quot;');
-        var thumb = item.thumbnail || '';
-        var author = item.author || item.artist || '';
-        var urlEsc = (item.url || '').replace(/'/g, "\\'");
-        var idEsc = (item.id || '').replace(/'/g, "\\'");
-        return '<div class="youtube-result-card card-clickable library-favorite-card" data-url="' + url + '" role="button" tabindex="0">' +
-            (thumb ? '<img src="' + thumb + '" alt="" class="youtube-card-thumbnail" />' : '<div class="youtube-card-thumbnail placeholder"></div>') +
-            '<div class="youtube-card-content">' +
-            '<h4 class="youtube-card-title">' + (item.title || '') + '</h4>' +
-            '<p class="youtube-card-channel">' + author + '</p>' +
-            '<div class="youtube-card-actions">' +
-            '<button type="button" class="card-btn card-btn-remove-favorite" data-id="' + idEsc + '"><ion-icon name="trash-outline"></ion-icon> 찜삭제</button>' +
-            (window.__FROM_APP__
-                ? '<button type="button" class="card-btn card-btn-play-only" data-url="' + urlEsc + '"><ion-icon name="play-circle-outline"></ion-icon> 재생</button>'
-                : '<button type="button" class="card-btn card-btn-download-video" data-url="' + urlEsc + '" data-title="' + (title || '').replace(/'/g, "\\'") + '"><ion-icon name="download-outline"></ion-icon> 영상</button><button type="button" class="card-btn card-btn-download-audio" data-url="' + urlEsc + '" data-title="' + (title || '').replace(/'/g, "\\'") + '"><ion-icon name="download-outline"></ion-icon> 음악</button>') +
-            '</div></div></div>';
-    }).join('');
-
-    // 영상/음악 받기 (또는 from_app 시 재생만): 다운로드 탭으로 이동 없이 바로 다운로드 URL 열기 (검색·음악찾기와 동일)
-    if (window.__FROM_APP__) {
-        libraryItems.querySelectorAll('.card-btn-play-only').forEach(function (btn) {
-            btn.addEventListener('click', function (e) {
-                e.stopPropagation();
-                var url = btn.getAttribute('data-url');
-                if (url) window.open(url, '_blank');
-            });
-        });
-    } else {
-        libraryItems.querySelectorAll('.card-btn-download-video').forEach(function (btn) {
-            btn.addEventListener('click', async function (e) {
-                e.stopPropagation();
-                var url = btn.getAttribute('data-url');
-                var title = btn.getAttribute('data-title') || 'video';
-                if (!url) return;
-                try {
-                    var base = await getDownloadBaseUrl();
-                    window.open(base + '/api/download/video?url=' + encodeURIComponent(url) + '&quality=highestvideo&title=' + encodeURIComponent(title) + '&client=web-app', '_blank');
-                } catch (err) { console.error(err); alert('다운로드에 실패했습니다.'); }
-            });
-        });
-        libraryItems.querySelectorAll('.card-btn-download-audio').forEach(function (btn) {
-            btn.addEventListener('click', async function (e) {
-                e.stopPropagation();
-                var url = btn.getAttribute('data-url');
-                var title = btn.getAttribute('data-title') || 'audio';
-                if (!url) return;
-                try {
-                    var base = await getDownloadBaseUrl();
-                    window.open(base + '/api/download/audio?url=' + encodeURIComponent(url) + '&quality=highestaudio&title=' + encodeURIComponent(title) + '&client=web-app', '_blank');
-                } catch (err) { console.error(err); alert('다운로드에 실패했습니다.'); }
-            });
-        });
-    }
-    libraryItems.querySelectorAll('.card-btn-remove-favorite').forEach(function (btn) {
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var id = btn.getAttribute('data-id');
-            if (id) removeFavorite(id);
-        });
-    });
-
-    // 카드 클릭 시 유튜브 재생 (새 탭)
-    libraryItems.querySelectorAll('.youtube-result-card.card-clickable').forEach(function (el) {
-        var url = el.getAttribute('data-url');
-        if (!url) return;
-        el.addEventListener('click', function (e) {
-            if (e.target.closest('button')) return;
-            window.open(url, '_blank');
-        });
-        el.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                if (e.target.closest('button')) return;
-                window.open(url, '_blank');
-            }
-        });
-    });
-}
-
-// 찜하기 삭제
-async function removeFavorite(id) {
-    if (confirm('찜하기에서 삭제하시겠습니까?')) {
-        await removeItem(id);
-        loadLibraryItems();
-    }
-}
-
-window.removeFavorite = removeFavorite;
-
-// 찜하기 탭 클릭 시 로드
-document.addEventListener('DOMContentLoaded', () => {
-    document.querySelector('[data-page="library"]').addEventListener('click', () => {
-        setTimeout(loadLibraryItems, 100);
-    });
+document.querySelector('.segments').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (b) { libraryView = b.dataset.view; loadLibrary(); }
 });
+$('library-search-btn').addEventListener('click', (e) => {
+    librarySearch.hidden = !librarySearch.hidden;
+    e.currentTarget.setAttribute('aria-expanded', !librarySearch.hidden);
+    if (!librarySearch.hidden) librarySearch.focus();
+    else if (librarySearch.value) { librarySearch.value = ''; loadLibrary(); }
+});
+librarySearch.addEventListener('input', loadLibrary);
+libraryFootBtn.addEventListener('click', async () => {
+    if (libraryView === 'saved') {
+        if (!confirm('이 그룹을 지울까요? 담은 노래는 그대로 남아요.')) return;
+        await deleteGroup(activeGroup);
+        activeGroup = null;
+    } else {
+        if (!confirm('찾은 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+        await clearHistory();
+    }
+    loadLibrary();
+});
+document.addEventListener('librarychange', () => { if (!$('library-page').hidden) loadLibrary(); });
+
+// 그룹 대화상자. groupTarget이 없으면 그룹 만들기만
+let groupTarget = null;
+$('group-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-group]');
+    if (!b) return;
+    if (b.dataset.group === 'new') { openGroupDialog(null); return; }
+    activeGroup = Number(b.dataset.group) || null;
+    loadLibrary();
+});
+async function openGroupDialog(videoId) {
+    groupTarget = videoId;
+    $('group-title').textContent = videoId ? '그룹에 넣기' : '새 그룹';
+    $('group-name').value = '';
+    await renderGroupOptions();
+    $('group-dialog').showModal();
+}
+async function renderGroupOptions() {
+    const item = groupTarget && await getItem(groupTarget);
+    const groups = item ? await getGroups() : [];
+    $('group-options').innerHTML = groups.map(g =>
+        `<label class="switch-row"><span>${esc(g.name)}</span><input type="checkbox" value="${g.id}" ${(item.groupIds || []).includes(g.id) ? 'checked' : ''}></label>`).join('');
+}
+async function setInGroup(groupId, on) {
+    const item = await getItem(groupTarget);
+    if (!item) return;
+    const rest = (item.groupIds || []).filter(g => g !== groupId);
+    await addItem({ ...item, groupIds: on ? [...rest, groupId] : rest });
+}
+$('group-options').addEventListener('change', (e) => setInGroup(Number(e.target.value), e.target.checked));
+$('group-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('group-name').value.trim();
+    if (!name) return;
+    if ((await getGroups()).some(g => g.name === name)) { $('group-name').select(); return; }
+    const id = await addGroup(name);
+    $('group-name').value = '';
+    if (groupTarget) { await setInGroup(id, true); renderGroupOptions(); }
+    else $('group-dialog').close();
+});
+$('group-dialog').addEventListener('close', loadLibrary);

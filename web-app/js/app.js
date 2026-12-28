@@ -8,85 +8,68 @@ window.__FROM_APP__ =
   FROM_APP_PLAY_ONLY_MODE &&
   (new URLSearchParams(location.search).get('from_app') === '1');
 
-// 앱 메인 로직 - 페이지 전환 (스크립트가 body 맨 아래 로드되므로 DOM은 이미 준비된 경우가 많음)
-function initApp() {
-    // from_app=1 이면 섹션 제목을 "다운로드" → "재생하기"로 표시
-    if (window.__FROM_APP__) {
-        const searchTitle = document.querySelector('#search-page .section-title');
-        if (searchTitle) searchTitle.textContent = 'YouTube 검색으로 재생하기';
-        const saveTitle = document.querySelector('#save-page .section-title');
-        if (saveTitle) saveTitle.textContent = '링크로 재생하기';
-        const recognitionTitle = document.querySelector('#recognition-youtube-area .section-title');
-        if (recognitionTitle) recognitionTitle.textContent = '재생할 영상 선택';
-    }
+// 화면 전환
+const PAGES = ['recognition', 'search', 'library'];
 
-    // PRO 설치 배너 링크: 로컬/사설IP(폰 와이파이 등)는 8000 포트, 배포는 GitHub Pages
-    const banner = document.getElementById('pro-install-banner');
-    if (banner) {
-        const host = window.location.hostname;
-        const isPrivateIP = /^(10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.|192\.168\.)/.test(host);
-        const isLocal = host === 'localhost' || host === '127.0.0.1' || isPrivateIP;
-        banner.href = isLocal
-            ? `http://${host}:8000/install-page/`
-            : 'https://melodysnap-app.mediacommercelab.com/web-app/install-page/';
-    }
+/** 쿠팡 배너를 보고 있는 화면의 광고 자리로 옮긴다. 듣기 홈에는 광고가 없다 */
+function placeAd() {
+    const ad = document.querySelector('.ads-section');
+    const page = document.querySelector('.page:not([hidden])');
+    const slot = page.querySelector('.ad-slot');
+    ad.hidden = page.id === 'recognition-page' && page.dataset.state !== 'result';
+    if (!ad.hidden && ad.parentNode !== slot) slot.append(ad);
+}
 
-    const navTabs = document.querySelectorAll('.nav-tab');
-    const pages = document.querySelectorAll('.page');
-
-    // 타이틀바 로고/아이콘 클릭 시 음악소리로(첫 탭)로 이동
-    const headerHomeBtn = document.getElementById('header-home-btn');
-    if (headerHomeBtn) {
-        headerHomeBtn.addEventListener('click', () => {
-            const firstTab = document.querySelector('.nav-tab[data-page="recognition"]');
-            if (firstTab && !firstTab.classList.contains('active')) {
-                firstTab.click();
-            }
-        });
-    }
-
-    function showPage(targetPage) {
-        navTabs.forEach(t => t.classList.remove('active'));
-        const tab = document.querySelector('.nav-tab[data-page="' + targetPage + '"]');
-        if (tab) tab.classList.add('active');
-        pages.forEach(p => {
-            p.classList.remove('active');
-            p.style.display = 'none';
-        });
-        const targetPageElement = document.getElementById(targetPage + '-page');
-        if (targetPageElement) {
-            targetPageElement.classList.add('active');
-            targetPageElement.style.display = 'block';
-        }
-    }
-
-    navTabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            showPage(tab.dataset.page);
-        });
+function showPage(name) {
+    if (session) cancelListening();
+    PAGES.forEach(p => { $(p + '-page').hidden = p !== name; });
+    document.querySelectorAll('.tab').forEach(t => {
+        if (t.dataset.page === name) t.setAttribute('aria-current', 'page');
+        else t.removeAttribute('aria-current');
     });
+    if (name === 'recognition') renderHomeHistory();
+    if (name === 'search' && !searchInput.value.trim()) showSearchHome();
+    if (name === 'library') loadLibrary();
+    placeAd();
+    window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    // 듣기 탭을 한 번 더 누르면 결과를 닫고 처음으로
+    if (t.dataset.page === 'recognition' && !$('recognition-page').hidden) showListenHome();
+    showPage(t.dataset.page);
+}));
+$('header-home-btn').addEventListener('click', () => { showListenHome(); showPage('recognition'); });
+$('home-history-all').addEventListener('click', () => { libraryView = 'history'; showPage('library'); });
+$('settings-btn').addEventListener('click', () => $('settings-dialog').showModal());
+$('settings-mic').addEventListener('click', () => { $('settings-dialog').close(); openMicHelp(); });
 
-    // 앱에서 링크로 올 때: ?page=save 또는 #save 이면 링크복사 탭으로, url= 쿼리 있으면 입력란에 채움
-    var params = new URLSearchParams(location.search);
-    var pageParam = params.get('page');
-    var hash = (location.hash || '').replace(/^#/, '');
-    var targetPage = pageParam || hash;
-    if (targetPage && document.getElementById(targetPage + '-page')) {
-        showPage(targetPage);
+$('kakao-bar').hidden = !window.IN_KAKAO;
+$('kakao-bar').addEventListener('click', window.openOutside);
+// 화면이 다 만들어진 뒤에 넘긴다: 페이지 맨 위에서 바로 넘기면 남은 화면이 열리다 멈춤
+if (window.IN_KAKAO) setTimeout(window.openOutside, 300);
+
+// PRO 설치는 안드로이드 APK라 아이폰에서는 숨기고, 홈 화면 추가 안내를 대신 보여 준다
+const A2HS_KEY = 'webapp_a2hs_closed';
+$('pro-install-banner').hidden = isIOS;
+let a2hsClosed = false;
+try { a2hsClosed = localStorage.getItem(A2HS_KEY) === '1'; } catch (e) {}
+$('a2hs-card').hidden = !isIOS || isStandalone || a2hsClosed;
+$('a2hs-close').addEventListener('click', () => {
+    $('a2hs-card').hidden = true;
+    try { localStorage.setItem(A2HS_KEY, '1'); } catch (e) {}
+});
+
+// 앱에서 링크로 올 때: ?page=save 또는 #save(예전 링크복사 탭)는 찾기로, url= 이 있으면 바로 불러온다
+(function openFromLink() {
+    const params = new URLSearchParams(location.search);
+    let page = params.get('page') || location.hash.slice(1);
+    if (page === 'save') page = 'search';
+    const url = params.get('url');
+    if (url) {
+        showPage('search');
+        const raw = url.trim();
+        runSearch(/^[a-zA-Z0-9_-]{11}$/.test(raw) ? watchUrl(raw) : raw);
+    } else {
+        showPage(PAGES.includes(page) ? page : 'recognition');
     }
-    var urlParam = params.get('url');
-    if (urlParam && document.getElementById('url-input')) {
-        var urlInput = document.getElementById('url-input');
-        urlInput.value = urlParam;
-        urlInput.dispatchEvent(new Event('input', { bubbles: true }));
-        var submitBtn = document.getElementById('url-submit-btn');
-        if (submitBtn) {
-            setTimeout(function () { submitBtn.click(); }, 300);
-        }
-    }
-}
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-} else {
-    initApp();
-}
+})();

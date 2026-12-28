@@ -8,6 +8,8 @@ const acrcloud = require('acrcloud');
 const { spawn, exec } = require('child_process');
 const { promisify } = require('util');
 const fs = require('fs');
+const os = require('os');
+const { pipeline } = require('stream/promises');
 
 const execAsync = promisify(exec);
 
@@ -951,6 +953,94 @@ app.get('/api/download/video', async (req, res) => {
 });
 
 // 오디오 다운로드 (스트리밍)
+// ===== 웹앱용 음악 저장 =====
+// 유튜브의 최고 음질 음악은 webm 이고, m4a 도 스트리밍용으로 쪼개진 형태라 아이폰에서 재생이 안 될 수 있다.
+// 그래서 임시 폴더에 다 받은 뒤 ffmpeg 로 정식 m4a(AAC)로 정리해서 보낸다. (설치된 앱은 예전 방식 그대로)
+function runTool(cmd, args, job) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    job.child = child;
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(err.trim().split('\n').pop() || `${cmd} exit ${code}`))));
+  });
+}
+
+/** 끝났으면 true, 이 방식으로 못 받아 예전 방식으로 넘겨야 하면 false */
+async function sendWebAudio(res, url, title) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'melody-'));
+  const job = { child: null, gone: false };
+  // 받는 사람이 취소하면 하던 일을 멈춘다
+  res.on('close', () => { if (!res.writableFinished) { job.gone = true; if (job.child) job.child.kill(); } });
+  try {
+    let source = null;
+    let lastError = null;
+    // m4a 를 먼저 받고, 유튜브가 m4a 만 막으면(403) 다른 형식으로 받아 아래에서 바꾼다
+    const M4A_FIRST = 'bestaudio[ext=m4a]/bestaudio/best[height<=360]/best';
+    const NOT_M4A = 'bestaudio[ext!=m4a]/best[height<=360]/best';
+    // null = yt-dlp 가 알아서 고르는 방식
+    const tries = ['android', null, 'ios', 'web'].flatMap((c) => [[c, M4A_FIRST], [c, NOT_M4A]]);
+    for (const [playerClient, format] of tries) {
+      if (job.gone) return true;
+      if (format === NOT_M4A && !/403/.test(lastError?.message || '')) continue;
+      try {
+        const args = ['-m', 'yt_dlp', '-f', format, '--no-warnings', '--no-progress', '--no-playlist',
+          '--retries', '3', '--fragment-retries', '3', '--socket-timeout', '30', '--http-chunk-size', '10M', '--no-check-certificate'];
+        if (playerClient) args.push('--extractor-args', `youtube:player_client=${playerClient}`);
+        addProxyArgs(args);
+        args.push('-o', path.join(dir, 'source.%(ext)s'), '--', url);
+        await runTool('python3', args, job);
+        const name = (await fs.promises.readdir(dir)).find((f) => f.startsWith('source.') && !/\.(part|ytdl)$/.test(f));
+        if (!name) throw new Error('받은 파일이 없습니다.');
+        source = path.join(dir, name);
+        console.log(`[Server] [WEB AUDIO] ${playerClient || 'default'} 로 받음: ${name}`);
+        break;
+      } catch (e) {
+        lastError = e;
+        console.warn(`[Server] [WEB AUDIO] ${playerClient || 'default'} 실패: ${e.message}`);
+      }
+    }
+    if (job.gone) return true;
+    if (!source) throw lastError;
+
+    let target = path.join(dir, 'audio.m4a');
+    const convert = (codec) => runTool(FFMPEG_CMD, ['-v', 'error', '-y', '-i', source, '-vn', '-map', '0:a:0', ...codec, '-movflags', '+faststart', target], job);
+    // m4a 는 음질 그대로 정리만 하고, 다른 형식이면 AAC 로 바꾼다
+    const toAac = ['-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '160k'];
+    if (/\.(m4a|mp4)$/.test(source)) {
+      await convert(['-c:a', 'copy', '-f', 'ipod']).catch((e) => { if (job.gone) throw e; return convert(toAac); });
+    } else if ((await fs.promises.stat(source)).size > 30 * 1024 * 1024) {
+      // 아주 긴 모음곡은 바꾸는 동안 접속이 끊길 수 있어(Cloudflare 100초) 받은 그대로 보낸다
+      target = source;
+    } else {
+      await convert(toAac);
+    }
+    if (job.gone) return true;
+
+    const { size } = await fs.promises.stat(target);
+    res.writeHead(200, {
+      'Content-Disposition': contentDispositionAttachment(title, 'm4a', 'audio.m4a'),
+      'Content-Type': 'audio/mp4',
+      'Content-Length': size,
+      'Cache-Control': 'no-cache',
+    });
+    await pipeline(fs.createReadStream(target), res);
+    console.log(`[Server] [WEB AUDIO] 완료: ${size} bytes`);
+    return true;
+  } catch (e) {
+    if (job.gone) return true;
+    console.error('[Server] [WEB AUDIO] 실패:', e.message);
+    if (!res.headersSent) return false;
+    res.destroy();
+    return true;
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 app.get('/api/download/audio', async (req, res) => {
   try {
     console.log('[Server] ===== Audio download request received =====');
@@ -987,6 +1077,8 @@ app.get('/api/download/audio', async (req, res) => {
       res.end();
       return;
     }
+
+    if (req.query.client === 'web-app' && await sendWebAudio(res, String(url), title)) return;
 
     console.log('[Server] Downloading audio:', url, 'quality:', quality, useContentLength ? `Content-Length: ${expectedSizeNum}` : 'chunked');
     // 다운로드 시작 전 지연 (패턴 감지 방지) - 더 긴 지연

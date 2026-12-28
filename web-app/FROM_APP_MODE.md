@@ -11,8 +11,7 @@
 - **끌 때:** `false`로 바꾼 뒤 웹만 재배포
 
 ## 영향 범위
-- `save.js`, `search.js`, `recognition.js`, `library.js`는 `window.__FROM_APP__` 전역 변수만 읽으므로 **수정 불필요**
-- `app.js`의 `initApp()` 제목 변경 로직도 자동으로 동작
+- 저장 버튼을 그리는 `ui.js`는 `window.__FROM_APP__` 전역 변수만 읽으므로 **수정 불필요**
 
 ## 사용법
 1. `js/app.js` 열기

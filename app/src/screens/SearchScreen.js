@@ -29,6 +29,8 @@ import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, save
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import MediaStoreModule from '../modules/MediaStoreModule';
+import * as Clipboard from 'expo-clipboard';
+import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
 
 // 썸네일 이미지 컴포넌트 (영상 URL 실패 시 캐시로 폴백)
 const ThumbnailImage = ({ sourceUri, cacheUri, style }) => {
@@ -339,47 +341,8 @@ export default function SearchScreen({ navigation, route }) {
       setLoading(false);
     }
     
-    // URL 정리 (공백 제거 및 정규화)
-    sharedUrl = sharedUrl.trim();
-    
-    // exp+app:// 스킴에서 실제 URL 추출
-    if (sharedUrl.startsWith('exp+app://') || sharedUrl.startsWith('exp://')) {
-      try {
-        const urlObj = new URL(sharedUrl);
-        const urlParam = urlObj.searchParams.get('url');
-        if (urlParam) {
-          sharedUrl = decodeURIComponent(urlParam);
-          console.log('[SearchScreen] Extracted URL from exp+app://:', sharedUrl);
-        }
-      } catch (e) {
-        console.warn('[SearchScreen] Failed to parse exp+app:// URL:', e);
-        // exp+app://?url= 형식에서 직접 추출 시도
-        const urlMatch = sharedUrl.match(/[?&]url=([^&]+)/);
-        if (urlMatch) {
-          sharedUrl = decodeURIComponent(urlMatch[1]);
-          console.log('[SearchScreen] Extracted URL using regex:', sharedUrl);
-        }
-      }
-    }
-    
-    // URL이 잘못된 형식인 경우 수정
-    if (sharedUrl.startsWith(':om/') || sharedUrl.startsWith('om/') || sharedUrl.startsWith('be.com/')) {
-      // 잘린 URL 복구 시도
-      if (sharedUrl.startsWith('be.com/')) {
-        sharedUrl = `https://www.youtu${sharedUrl}`;
-      } else {
-        sharedUrl = `https://www.youtub${sharedUrl}`;
-      }
-      console.log('[SearchScreen] 잘린 URL 복구:', sharedUrl);
-    }
-    
-    // 정규화된 영상 URL로 변환
-    const urlMatch = sharedUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\s?]+)/);
-    if (urlMatch) {
-      const videoId = urlMatch[1].split('?')[0].split('&')[0]; // ?si= 같은 파라미터 제거
-      sharedUrl = `https://www.youtube.com/watch?v=${videoId}`;
-      console.log('[SearchScreen] 정규화된 URL:', sharedUrl);
-    }
+    sharedUrl = normalizeYoutubeNavigationUrl(sharedUrl.trim());
+    console.log('[SearchScreen] 정규화된 URL (공유/딥링크):', sharedUrl);
     
     // 입력창에 전체 URL 설정 (기존 URL 덮어쓰기)
     setQuery(sharedUrl);
@@ -480,15 +443,21 @@ export default function SearchScreen({ navigation, route }) {
     if (cleanUrl.startsWith(':om/') || cleanUrl.startsWith('om/')) {
       cleanUrl = `https://www.youtub${cleanUrl}`;
     }
+    if (cleanUrl.startsWith('be.com/')) {
+      cleanUrl = `https://www.youtu${cleanUrl}`;
+    }
+    cleanUrl = normalizeYoutubeNavigationUrl(cleanUrl);
     
     console.log('[SearchScreen] Searching for URL:', cleanUrl);
     
-    // URL에서 비디오 ID 추출 (다양한 형식 지원)
+    // URL에서 비디오 ID 추출 (watch / youtu.be / shorts 정규화 후 + 라이브)
     let videoId = null;
     const patterns = [
       /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\s?]+)/,
       /youtube\.com\/watch\?.*v=([^&\s?]+)/,
       /youtu\.be\/([^&\s?]+)/,
+      /youtube\.com\/shorts\/([^&\s/?]+)/,
+      /youtube\.com\/live\/([^&\s?]+)/,
     ];
     
     for (const pattern of patterns) {
@@ -568,6 +537,26 @@ export default function SearchScreen({ navigation, route }) {
     if (query.trim() === '') return;
     handleSearchWithUrl(query);
   };
+
+  const handlePasteFromClipboard = useCallback(async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      const trimmed = (text || '').trim();
+      if (!trimmed) {
+        Alert.alert(t.notice || t.error, t.importClipboardEmpty || '클립보드가 비어 있습니다.');
+        return;
+      }
+      setQuery(trimmed);
+      if (/(youtube\.com|youtu\.be)/i.test(trimmed)) {
+        setTimeout(() => handleSearchWithUrl(trimmed), 50);
+      } else {
+        textInputRef.current?.focus();
+      }
+    } catch (e) {
+      console.warn('[SearchScreen] clipboard', e);
+      Alert.alert(t.error, t.importClipboardError || '클립보드를 읽을 수 없습니다.');
+    }
+  }, [handleSearchWithUrl, t]);
 
   const handleAddFavorite = async (item) => {
     try {
@@ -1684,7 +1673,15 @@ export default function SearchScreen({ navigation, route }) {
 
       <View style={styles.searchSection}>
         <View style={styles.inputContainer}>
-          <Ionicons name="link" size={20} color="#999" style={styles.linkIcon} />
+          <TouchableOpacity
+            onPress={handlePasteFromClipboard}
+            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+            style={styles.linkIconButton}
+            accessibilityRole="button"
+            accessibilityLabel={t.importTapToPasteHint || t.orCopyVideoUrl || '클립보드에서 URL 붙여넣기'}
+          >
+            <Ionicons name="link" size={20} color="#999" />
+          </TouchableOpacity>
           <TextInput
             ref={textInputRef}
             style={styles.searchInput}
@@ -1790,12 +1787,14 @@ export default function SearchScreen({ navigation, route }) {
                   <Text style={styles.emptyText}>{t.shareFromVideoApp}</Text>
                   <Ionicons name="arrow-redo-outline" size={18} color="#333" style={{ marginLeft: 6 }} />
                 </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={styles.emptySubText}>
-                    {t.orCopyVideoUrl}
-                  </Text>
-                  <Ionicons name="copy-outline" size={16} color="#666" style={{ marginLeft: 6 }} />
-                </View>
+                <TouchableOpacity onPress={handlePasteFromClipboard} activeOpacity={0.7}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={styles.emptySubText}>
+                      {t.importTapToPasteHint || t.orCopyVideoUrl}
+                    </Text>
+                    <Ionicons name="copy-outline" size={16} color="#666" style={{ marginLeft: 6 }} />
+                  </View>
+                </TouchableOpacity>
               </View>
             }
             contentContainerStyle={results.length === 0 ? styles.listContentEmpty : styles.listContent}
@@ -1910,8 +1909,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 48,
   },
-  linkIcon: {
+  linkIconButton: {
     marginRight: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 4,
   },
   searchInput: {
     flex: 1,
