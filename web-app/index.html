@@ -21,18 +21,21 @@
     <link rel="apple-touch-icon" href="icon-180.png">
     <link rel="icon" type="image/png" href="icon-192.png">
     <script>
-        // 캐시 무효화: CSS/JS 수정 후 이 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨)
-        window.CACHE_V = 13;
         // config 로드 실패 시 fallback (api.js 기본값과 동일: primary 먼저)
         window.API_BASE_URL = 'https://melodysnap.mediacommercelab.com';
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+    <!-- 꾸밈이 늦게 와도 흰 화면이 번쩍이지 않게 바탕색만 먼저 -->
+    <style>html{background:#090911}</style>
+    <!-- 캐시 무효화: CSS/JS 수정 후 아래 v= 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨).
+         이 주소를 스크립트로 바꾸지 말 것: 꾸밈을 기다리지 않아 글자만 먼저 보이게 됨 -->
+    <link rel="stylesheet" href="css/styles.css?v=14" id="link-css">
     <link rel="manifest" href="manifest.json" id="link-manifest">
-    <link rel="stylesheet" href="css/styles.css" id="link-css">
     <script>
-        (function(){ var q = '?v=' + window.CACHE_V; document.getElementById('link-manifest').href = 'manifest.json' + q; document.getElementById('link-css').href = 'css/styles.css' + q; })();
+        window.CACHE_V = document.getElementById('link-css').getAttribute('href').split('v=')[1];
+        document.getElementById('link-manifest').href = 'manifest.json?v=' + window.CACHE_V;
     </script>
 </head>
 <body>
