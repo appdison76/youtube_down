@@ -8,7 +8,10 @@ const CONFIG_URL = (function () {
   }
 })();
 const DEFAULT_PRIMARY = 'https://melodysnap.mediacommercelab.com';
-const DEFAULT_RAILWAY = 'https://youtubedown-production.up.railway.app';
+// 예비 서버(레일웨이)는 지금 안 씀. 다시 쓰려면: 레일웨이를 켠 뒤 아래 두 줄의 주석을 바꾸고,
+// install-page/config.json 의 apiBaseUrls 에도 이 주소를 다시 넣기
+// const DEFAULT_SERVERS = [DEFAULT_PRIMARY, 'https://youtubedown-production.up.railway.app'];
+const DEFAULT_SERVERS = [DEFAULT_PRIMARY];
 
 let cachedConfig = null;
 let configLoadPromise = null;
@@ -27,8 +30,8 @@ async function loadConfig() {
       }
       throw new Error('invalid config');
     } catch (e) {
-      console.warn('[web-app API] Config load failed, using default order (primary → Railway):', e?.message);
-      cachedConfig = { apiBaseUrls: [DEFAULT_PRIMARY, DEFAULT_RAILWAY], source: 'default' };
+      console.warn('[web-app API] Config load failed, using default order (DEFAULT_SERVERS):', e?.message);
+      cachedConfig = { apiBaseUrls: DEFAULT_SERVERS, source: 'default' };
       return cachedConfig;
     }
   })();
@@ -41,7 +44,7 @@ async function getApiBaseUrls() {
     return config.apiBaseUrls.filter(Boolean);
   }
   const primary = config.apiBaseUrl || (window.API_BASE_URL || DEFAULT_PRIMARY);
-  return primary === DEFAULT_RAILWAY ? [DEFAULT_PRIMARY, DEFAULT_RAILWAY] : [primary, DEFAULT_RAILWAY];
+  return [...new Set([primary, ...DEFAULT_SERVERS])];
 }
 
 // 서버 로그에서 웹 요청을 구분하는 표시
