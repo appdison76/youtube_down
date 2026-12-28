@@ -46,6 +46,6 @@ web-app/
     ├─ indexeddb.js    # IndexedDB 관리
     ├─ recognition.js  # 음악 인식
     ├─ search.js       # YouTube 검색
-    ├─ save.js         # URL 저장
+    ├─ ui.js           # 공용 UI(영상 목록, 담기, 저장 진행)
     └─ library.js      # 내 저장소
 ```
