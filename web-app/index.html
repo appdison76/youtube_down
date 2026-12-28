@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>멜로디 스냅 - 노래 찾기</title>
     <meta name="description" content="주변에서 나오는 노래를 찾고 YouTube에서 바로 들어 보세요.">
-    <meta name="theme-color" content="#17080C">
+    <meta name="theme-color" content="#0D0B1C">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="멜로디 스냅">
@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" href="icon-192.png">
     <script>
         // 캐시 무효화: CSS/JS 수정 후 이 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨)
-        window.CACHE_V = 12;
+        window.CACHE_V = 13;
         // config 로드 실패 시 fallback (api.js 기본값과 동일: primary 먼저)
         window.API_BASE_URL = 'https://melodysnap.mediacommercelab.com';
     </script>
@@ -43,7 +43,7 @@
         <section id="recognition-page" class="page" data-state="idle">
             <div class="listen-view">
                 <div class="orb">
-                    <div id="orb-rays" class="rays"></div>
+                    <div class="ring"></div>
                     <button type="button" id="recognition-btn" class="orb-btn" aria-label="노래 듣기 시작">
                         <span class="orb-mic" data-icon="mic"></span>
                         <span id="orb-count" class="orb-count" aria-hidden="true"></span>
@@ -78,7 +78,6 @@
                     <button type="button" id="result-share" class="icon-btn" aria-label="공유하기" data-icon="share"></button>
                 </div>
                 <div class="result-art">
-                    <div id="result-rays" class="rays"></div>
                     <img id="result-thumbnail" alt="">
                     <span class="result-art-empty" data-icon="mic"></span>
                 </div>

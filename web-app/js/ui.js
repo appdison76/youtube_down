@@ -28,21 +28,6 @@ const watchUrl = (id) => 'https://www.youtube.com/watch?v=' + encodeURIComponent
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-/** 아이콘에서 따온 빛살. 오른쪽 위로 갈수록 길고 금색 */
-function drawRays(el, { r0, lo, hi, n = 72 }) {
-    let seed = 4;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    let d = '';
-    for (let i = 0; i < n; i++) {
-        const a = 2 * Math.PI * i / n - Math.PI / 2;
-        const near = Math.max(0, Math.cos(a + Math.PI / 4));
-        const r1 = r0 + lo + (hi - lo) * (0.25 * rnd() + 0.75 * near * (0.45 + 0.55 * rnd()));
-        const p = (r) => (100 + r * Math.cos(a)).toFixed(1) + ' ' + (100 + r * Math.sin(a)).toFixed(1);
-        d += `<path class="${near > 0.55 ? 'ray-gold' : 'ray-red'}" d="M${p(r0)}L${p(r1)}"/>`;
-    }
-    el.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">${d}</svg>`;
-}
-
 let toastTimer = null;
 function toast(message, actionLabel, action) {
     const el = $('toast');

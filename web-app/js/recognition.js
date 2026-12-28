@@ -6,9 +6,6 @@ const listenTitle = $('listen-title');
 const listenHint = $('listen-hint');
 const micHelpBtn = $('mic-help-btn');
 
-drawRays($('orb-rays'), { r0: 58, lo: 5, hi: 33 });
-drawRays($('result-rays'), { r0: 68, lo: 5, hi: 30 });
-
 let session = null; // 진행 중인 듣기. 취소하면 null이 되어 늦게 온 결과를 버린다
 let currentSong = null;
 

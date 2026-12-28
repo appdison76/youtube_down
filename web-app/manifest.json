@@ -4,8 +4,8 @@
   "description": "주변에서 나오는 노래를 찾고 YouTube에서 바로 들어 보세요.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#17080C",
-  "theme_color": "#17080C",
+  "background_color": "#090911",
+  "theme_color": "#0D0B1C",
   "orientation": "portrait",
   "icons": [
     {
