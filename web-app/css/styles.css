@@ -80,6 +80,8 @@ body.is-busy .tabs, body.is-busy .app-header { visibility: hidden; }
 .steps li { counter-increment: s; display: flex; align-items: center; gap: 12px; }
 .steps li::before { content: counter(s); width: 14px; color: var(--accent); font-weight: 700; }
 .note { font-size: 13px; color: var(--sub); }
+.kakao-bar { display: block; width: calc(100% - 32px); max-width: 640px; margin: 4px auto 16px; padding: 12px 16px; border-radius: 16px; background: #FEE500; color: #191600; font-size: 14px; line-height: 1.5; text-align: center; }
+.kakao-bar[hidden] { display: none; }
 .pro-banner { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 16px; border: 1px solid var(--line); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
 
 /* 찾은 노래 */

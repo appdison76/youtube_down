@@ -143,6 +143,11 @@ function downloadFile(file) {
 async function saveMedia(kind, id) {
     const v = videoCache.get(id);
     if (!v) return;
+    if (window.IN_KAKAO) {
+        $('save-title').textContent = v.title || '';
+        showSavePanel('error', '카카오톡에서는 저장이 안 돼요', [['다른 브라우저로 열기', window.openOutside], ['닫기', closeSavePanel]]);
+        return;
+    }
     if (saving) { toast('지금 받는 파일이 끝나면 다시 눌러 주세요'); return; }
     const label = kind === 'video' ? '영상' : '음악';
     const job = saving = new AbortController();

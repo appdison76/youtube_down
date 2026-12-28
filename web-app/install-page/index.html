@@ -2,6 +2,12 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <script>
+        // 카카오톡 안의 브라우저는 파일 저장이 막혀 있어, 화면이 열리면 크롬·사파리로 넘긴다
+        window.IN_KAKAO = /KAKAOTALK/.test(navigator.userAgent);
+        window.openOutside = function () { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
+        if (window.IN_KAKAO) document.addEventListener('DOMContentLoaded', function () { setTimeout(window.openOutside, 300); }); // 바로 넘기면 남은 화면이 열리다 멈춤
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Melody Snap PRO - 앱 설치</title>
     <meta name="description" content="유튜브 영상과 음악을 쉽게 다운로드하고 관리하세요. 무료 앱을 다운로드하세요.">
@@ -87,6 +93,8 @@
     </style>
 </head>
 <body>
+    <button type="button" id="kakao-bar" hidden onclick="openOutside()" style="width:calc(100% - 32px);max-width:640px;margin:12px auto;padding:12px 16px;border:0;border-radius:16px;background:#FEE500;color:#191600;font:inherit;font-size:14px;line-height:1.5;cursor:pointer">카카오톡에서는 설치 파일이 안 받아질 수 있어요<br><b>눌러서 다른 브라우저로 열기</b></button>
+    <script>if (window.IN_KAKAO) { var kb = document.getElementById('kakao-bar'); kb.hidden = false; kb.style.display = 'block'; }</script>
     <header class="in"><b>Melody Snap <span class="pro">PRO</span></b><a href="../index.html">웹으로 이용하기</a></header>
 
     <main>

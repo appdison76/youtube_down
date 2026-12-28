@@ -2,6 +2,11 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <script>
+        // 카카오톡 안의 브라우저는 파일 저장이 막혀 있어, 크롬·사파리로 넘긴다 (자동으로 넘기는 곳은 js/app.js)
+        window.IN_KAKAO = /KAKAOTALK/.test(navigator.userAgent);
+        window.openOutside = function () { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>멜로디 스냅 - 노래 찾기</title>
     <meta name="description" content="주변에서 나오는 노래를 찾고 YouTube에서 바로 들어 보세요.">
@@ -31,7 +36,7 @@
     <style>html{background:#090911}</style>
     <!-- 캐시 무효화: CSS/JS 수정 후 아래 v= 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨).
          이 주소를 스크립트로 바꾸지 말 것: 꾸밈을 기다리지 않아 글자만 먼저 보이게 됨 -->
-    <link rel="stylesheet" href="css/styles.css?v=14" id="link-css">
+    <link rel="stylesheet" href="css/styles.css?v=15" id="link-css">
     <link rel="manifest" href="manifest.json" id="link-manifest">
     <script>
         window.CACHE_V = document.getElementById('link-css').getAttribute('href').split('v=')[1];
@@ -49,6 +54,8 @@
         <button type="button" class="tab" data-page="search" data-icon="search"><span>찾기</span></button>
         <button type="button" class="tab" data-page="library" data-icon="heart"><span>보관함</span></button>
     </nav>
+
+    <button type="button" id="kakao-bar" class="kakao-bar" hidden>카카오톡에서는 저장이 안 돼요<br><b>눌러서 다른 브라우저로 열기</b></button>
 
     <main>
         <!-- 듣기: data-state = idle | listening | finding | error | result -->
