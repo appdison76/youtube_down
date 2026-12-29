@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 
@@ -74,8 +75,8 @@ export default function PinSelectorModal({
           size={20}
           color={
             labelType === 'playlist'
-              ? (isSelected ? '#4CAF50' : '#999')
-              : (isSelected ? '#ff6b6b' : '#999')
+              ? (isSelected ? C.accent : C.sub)
+              : (isSelected ? C.accent : C.sub)
           }
           style={styles.pinIcon}
         />
@@ -89,7 +90,7 @@ export default function PinSelectorModal({
           <Ionicons 
             name="checkmark-circle" 
             size={20} 
-            color={labelType === 'playlist' ? '#4CAF50' : '#ff6b6b'} 
+            color={C.accent} 
           />
         )}
       </TouchableOpacity>
@@ -110,7 +111,7 @@ export default function PinSelectorModal({
               {labelType === 'bookmark' ? t.bookmarkGroupSelect : labelType === 'playlist' ? t.playlistSelect : 'Select Pin'}
             </Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={C.sub} />
             </TouchableOpacity>
           </View>
 
@@ -122,7 +123,7 @@ export default function PinSelectorModal({
                 value={newPinName}
                 onChangeText={setNewPinName}
                 placeholder={labelType === 'bookmark' ? t.newBookmarkGroupName : labelType === 'playlist' ? t.newPlaylistName : 'New pin name'}
-                placeholderTextColor="#999"
+                placeholderTextColor={C.sub}
                 autoFocus
               />
               <TouchableOpacity
@@ -139,7 +140,7 @@ export default function PinSelectorModal({
                   setNewPinName('');
                 }}
               >
-                <Ionicons name="close" size={20} color="#666" />
+                <Ionicons name="close" size={20} color={C.sub} />
               </TouchableOpacity>
             </View>
           ) : (
@@ -147,7 +148,7 @@ export default function PinSelectorModal({
               style={styles.addButton}
               onPress={() => setShowCreateInput(true)}
             >
-              <Ionicons name="add-circle" size={20} color="#FF0000" />
+              <Ionicons name="add-circle" size={20} color={C.accent} />
               <Text style={styles.addButtonText}>
                 {labelType === 'bookmark' ? t.createNewBookmarkGroup : labelType === 'playlist' ? t.createNewPlaylist : 'Create new pin'}
               </Text>
@@ -164,7 +165,7 @@ export default function PinSelectorModal({
                 <Ionicons 
                   name={labelType === 'playlist' ? 'list-outline' : 'bookmark-outline'} 
                   size={48} 
-                  color="#ddd" 
+                  color={C.line} 
                 />
                 <Text style={styles.emptyText}>
                   {labelType === 'bookmark' ? t.bookmarkGroupEmpty : labelType === 'playlist' ? t.playlistEmpty : 'No pins'}
@@ -191,7 +192,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: C.cardAlt,
     borderRadius: 20,
     width: '100%',
     maxWidth: 500,
@@ -216,12 +217,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: C.line,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: C.text,
   },
   closeButton: {
     padding: 4,
@@ -236,15 +237,15 @@ const styles = StyleSheet.create({
   createInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#FF0000',
+    borderColor: C.accent,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   createButton: {
-    backgroundColor: '#FF0000',
+    backgroundColor: C.fill,
     borderRadius: 8,
     width: 44,
     height: 44,
@@ -252,7 +253,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   createButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: C.line,
   },
   cancelButton: {
     padding: 8,
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
   },
   addButtonText: {
     fontSize: 16,
-    color: '#FF0000',
+    color: C.accent,
     fontWeight: '600',
   },
   listContent: {
@@ -284,13 +285,13 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#999',
+    color: C.sub,
     fontWeight: '600',
   },
   emptySubText: {
     marginTop: 8,
     fontSize: 14,
-    color: '#ccc',
+    color: C.sub,
   },
   pinItem: {
     flexDirection: 'row',
@@ -298,13 +299,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.card,
     marginBottom: 8,
   },
   pinItemSelected: {
-    backgroundColor: '#fff3e0',
+    backgroundColor: C.selected,
     borderWidth: 1,
-    borderColor: '#FF9800',
+    borderColor: C.accent,
   },
   pinIcon: {
     marginRight: 12,
@@ -312,10 +313,10 @@ const styles = StyleSheet.create({
   pinName: {
     flex: 1,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   pinNameSelected: {
     fontWeight: '600',
-    color: '#FF9800',
+    color: C.accent,
   },
 });

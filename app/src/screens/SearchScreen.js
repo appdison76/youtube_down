@@ -9,19 +9,18 @@ import {
   ActivityIndicator,
   Image,
   Platform,
-  StatusBar,
   Linking,
   Alert,
   AppState,
   Modal,
   Animated,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AdBanner from '../components/AdBanner';
-import HeaderTitle from '../components/HeaderTitle';
-import LanguageSelector from '../components/LanguageSelector';
+import FileActions from '../components/FileActions';
+import { C } from '../theme';
+import { Screen, AppHeader, IconButton, PillButton, GlowRing } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { addFavorite, removeFavorite, isFavorite, initDatabase } from '../services/database';
@@ -641,7 +640,7 @@ export default function SearchScreen({ navigation, route }) {
                 ...prev,
                 [item.id]: {
                   type: 'video',
-                  progress,
+                  progress: Math.max(prev[item.id]?.progress || 0, progress), // 숫자가 뒤로 가지 않게
                   expectedSize: expectedSize != null ? expectedSize : prev[item.id]?.expectedSize
                 }
               };
@@ -687,7 +686,7 @@ export default function SearchScreen({ navigation, route }) {
                 Alert.alert(t.notice, t.videoSavedToGallery);
               } catch (error) {
                 console.error('[SearchScreen] Error saving file:', error);
-                Alert.alert(t.error, error.message || t.saveFileError);
+                Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
               }
             }
           },
@@ -705,7 +704,7 @@ export default function SearchScreen({ navigation, route }) {
         delete newState[item.id];
         return newState;
       });
-      Alert.alert(t.error, error.message || t.videoSaveError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.videoSaveError);
     } finally {
       // finally 블록에서 상태 초기화 보장 (에러가 발생해도 실행)
       // 이미 catch에서 처리했지만 이중 보장
@@ -729,7 +728,7 @@ export default function SearchScreen({ navigation, route }) {
         (progress) => {
           setDownloading(prev => ({
             ...prev,
-            [item.id]: { type: 'video', progress }
+            [item.id]: { type: 'video', progress: Math.max(prev[item.id]?.progress || 0, progress) }
           }));
         }
       );
@@ -758,7 +757,7 @@ export default function SearchScreen({ navigation, route }) {
         delete newState[item.id];
         return newState;
       });
-      Alert.alert(t.error, error.message || t.videoSaveError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.videoSaveError);
     }
     */
   };
@@ -814,7 +813,7 @@ export default function SearchScreen({ navigation, route }) {
                 ...prev,
                 [item.id]: {
                   type: 'audio',
-                  progress,
+                  progress: Math.max(prev[item.id]?.progress || 0, progress), // 숫자가 뒤로 가지 않게
                   expectedSize: expectedSize != null ? expectedSize : prev[item.id]?.expectedSize
                 }
               };
@@ -860,7 +859,7 @@ export default function SearchScreen({ navigation, route }) {
                 Alert.alert(t.notice, t.musicSavedToApp);
               } catch (error) {
                 console.error('[SearchScreen] Error saving file:', error);
-                Alert.alert(t.error, error.message || t.saveFileError);
+                Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
               }
             }
           },
@@ -878,7 +877,7 @@ export default function SearchScreen({ navigation, route }) {
         delete newState[item.id];
         return newState;
       });
-      Alert.alert(t.error, error.message || t.musicSaveError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.musicSaveError);
     } finally {
       // finally 블록에서 상태 초기화 보장 (에러가 발생해도 실행)
       // 이미 catch에서 처리했지만 이중 보장
@@ -902,7 +901,7 @@ export default function SearchScreen({ navigation, route }) {
         (progress) => {
           setDownloading(prev => ({
             ...prev,
-            [item.id]: { type: 'audio', progress }
+            [item.id]: { type: 'audio', progress: Math.max(prev[item.id]?.progress || 0, progress) }
           }));
         }
       );
@@ -931,7 +930,7 @@ export default function SearchScreen({ navigation, route }) {
         delete newState[item.id];
         return newState;
       });
-      Alert.alert(t.error, error.message || t.musicSaveError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.musicSaveError);
     }
     */
   };
@@ -1197,12 +1196,12 @@ export default function SearchScreen({ navigation, route }) {
       loadDownloadedFiles();
     } catch (error) {
       console.error('[SearchScreen] Error resaving file:', error);
-      Alert.alert(t.error, error.message || t.saveFileError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
     }
   };
 
   // 다운로드한 파일 항목 렌더링
-  const renderDownloadedFileItem = ({ item, index }) => {
+  const renderDownloadedFileItem = ({ item }) => {
     const fileSizeMB = (item.size / (1024 * 1024)).toFixed(2);
     
     // ✅ 썸네일 표시: 온라인에서는 영상 URL 우선, 실패 시 캐시 사용
@@ -1231,77 +1230,29 @@ export default function SearchScreen({ navigation, route }) {
     };
     
     return (
-      <TouchableOpacity 
-        style={[styles.downloadedFileItem, index === 0 && styles.downloadedFileItemFirst]}
-        onPress={handleDownloadedFileItemPress}
-        activeOpacity={0.8}
-      >
-        <View style={styles.downloadedFileInfo}>
-          <View style={styles.downloadedFileThumbnailContainer}>
-            {(thumbnailUrl || cacheUri) ? (
-              <ThumbnailImage
-                sourceUri={thumbnailUrl}
-                cacheUri={cacheUri}
-                style={styles.downloadedFileThumbnail}
-              />
-            ) : (
-              <View style={[styles.downloadedFileThumbnail, styles.downloadedFileThumbnailPlaceholder]}>
-                <Ionicons 
-                  name={item.isVideo ? "videocam" : "musical-notes"} 
-                  size={24} 
-                  color={item.isVideo ? "#FF0000" : "#4CAF50"} 
-                />
-              </View>
-            )}
-            {/* ✅ 썸네일 위에 아이콘 오버레이 */}
-            {(thumbnailUrl || cacheUri) && (
-              <View style={styles.downloadedFileThumbnailIcon}>
-                <Ionicons 
-                  name={item.isVideo ? "videocam" : "musical-notes"} 
-                  size={14} 
-                  color={item.isVideo ? "#FF0000" : "#4CAF50"} 
-                />
-              </View>
-            )}
-          </View>
-          <View style={styles.downloadedFileDetails}>
-            <Text style={styles.downloadedFileName} numberOfLines={1}>
-              {item.title}
-            </Text>
-            <Text style={styles.downloadedFileSize}>
-              {fileSizeMB} MB • {item.isVideo ? t.video : t.music}
-            </Text>
+      <TouchableOpacity style={styles.savedCard} onPress={handleDownloadedFileItemPress} activeOpacity={0.8}>
+        <View style={styles.savedInfo}>
+          {(thumbnailUrl || cacheUri) ? (
+            <ThumbnailImage sourceUri={thumbnailUrl} cacheUri={cacheUri} style={styles.savedThumb} />
+          ) : (
+            <View style={[styles.savedThumb, styles.center]}>
+              <Ionicons name={item.isVideo ? 'videocam' : 'musical-notes'} size={20} color={C.accent} />
+            </View>
+          )}
+          <View style={styles.savedText}>
+            <Text style={styles.savedTitle} numberOfLines={1}>{item.title}</Text>
+            <View style={styles.savedMeta}>
+              <Ionicons name={item.isVideo ? 'videocam' : 'musical-notes'} size={13} color={C.accent} />
+              <Text style={styles.savedSize}>{item.isVideo ? t.video : t.music} · {fileSizeMB} MB</Text>
+            </View>
           </View>
         </View>
-        <View style={styles.downloadedFileActions}>
-          <TouchableOpacity
-            style={styles.downloadedFileActionButton}
-            onPress={(e) => {
-              e.stopPropagation(); // 카드 클릭 이벤트 전파 방지
-              handlePlayFile(item);
-            }}
-          >
-            <Ionicons name="play" size={20} color={item.isVideo ? "#FF0000" : "#4CAF50"} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.downloadedFileActionButton}
-            onPress={(e) => {
-              e.stopPropagation(); // 카드 클릭 이벤트 전파 방지
-              shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId);
-            }}
-          >
-            <Ionicons name="share" size={20} color="#2196F3" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.downloadedFileActionButton}
-            onPress={(e) => {
-              e.stopPropagation(); // 카드 클릭 이벤트 전파 방지
-              handleResaveFile(item);
-            }}
-          >
-            <Ionicons name="save" size={20} color="#FF9800" />
-          </TouchableOpacity>
-        </View>
+        <FileActions
+          t={t}
+          onPlay={() => handlePlayFile(item)}
+          onShare={() => shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId)}
+          onResave={() => handleResaveFile(item)}
+        />
       </TouchableOpacity>
     );
   };
@@ -1364,279 +1315,100 @@ export default function SearchScreen({ navigation, route }) {
       return t.redownload; // '다시받기'
     };
     
+    // 받은 파일 지우기 (한 번 더 물어본 뒤)
+    const askDelete = (file, isVideo) => {
+      Alert.alert(
+        t.deleteFileTitle,
+        (isVideo ? t.deleteVideoFileMessage : t.deleteMusicFileMessage).replace('{name}', file.title),
+        [
+          { text: t.cancel, style: 'cancel' },
+          {
+            text: t.delete,
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await FileSystem.deleteAsync(file.fileUri, { idempotent: true });
+                // ✅ 메타데이터 정리 및 썸네일 캐시 스마트 삭제
+                await deleteFileWithMetadata(file.fileName, file.videoId);
+                loadDownloadedFiles();
+                Alert.alert(t.complete, isVideo ? t.videoFileDeleted : t.musicFileDeleted);
+              } catch (error) {
+                Alert.alert(t.error, t.deleteFileError);
+              }
+            },
+          },
+        ]
+      );
+    };
+
+    const renderSavedRow = (file, isVideo) => file ? (
+      <View style={styles.savedRow}>
+        <View style={styles.savedRowLabel}>
+          <Ionicons name={isVideo ? 'videocam' : 'musical-notes'} size={15} color={C.accent} />
+          <Text style={styles.savedRowText}>{isVideo ? t.video : t.music}</Text>
+        </View>
+        <FileActions
+          t={t}
+          onPlay={() => handlePlayFile(file)}
+          onShare={() => shareDownloadedFile(file.fileUri, file.fileName, isVideo, file.videoId)}
+          onResave={() => handleResaveFile(file)}
+          onDelete={() => askDelete(file, isVideo)}
+        />
+      </View>
+    ) : null;
+
+    const percent = Math.min(100, Math.round(downloadProgress * 100));
+    const isFav = favorites.has(item.id);
+
     return (
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.videoItem}
-        onPress={() => {
-          // ✅ 다운로드 중일 때는 영상 이동 비활성화
-          if (!isDownloading) {
-            handleOpenVideo(item);
-          }
-        }}
-        activeOpacity={isDownloading ? 1 : 0.8}
+        onPress={() => handleOpenVideo(item)}
+        activeOpacity={0.8}
         disabled={isDownloading}
       >
-        {item.thumbnail && (
-          <Image 
-            source={{ uri: item.thumbnail }} 
-            style={[
-              styles.videoThumbnail,
-              isDownloading && styles.videoThumbnailDisabled
-            ]}
-            resizeMode="cover"
-          />
+        {item.thumbnail ? (
+          <Image source={{ uri: item.thumbnail }} style={[styles.videoThumbnail, isDownloading && styles.dimmed]} resizeMode="cover" />
+        ) : (
+          <View style={styles.videoThumbnail} />
         )}
+        <IconButton icon="close" size={20} style={styles.removeResultButton} label={t.delete} onPress={() => handleRemoveResult(item)} />
         <View style={styles.videoContent}>
-          <TouchableOpacity
-            style={styles.removeResultButton}
-            onPress={(e) => {
-              e.stopPropagation();
-              handleRemoveResult(item);
-            }}
-          >
-            <Ionicons name="close-circle" size={24} color="#999" />
-          </TouchableOpacity>
-          <Text style={styles.videoTitle} numberOfLines={2}>
-            {item.title || 'Video'}
-          </Text>
-          
-          {/* ✅ 다운로드된 파일이 있을 때: 재생, 공유, 재저장, 삭제 버튼 표시 */}
-          {!isDownloading && hasDownloadedFiles && (
-            <View style={styles.downloadedActionsContainer}>
-              {/* ✅ 영상 행 */}
-              {downloadedVideo && (
-                <View style={styles.downloadedActionsRowContainer}>
-                  <View style={styles.downloadedActionsRowLabel}>
-                    <Ionicons name="videocam" size={16} color="#FF0000" />
-                    <Text style={styles.downloadedActionsRowLabelText}>{t.video}</Text>
-                  </View>
-                  <View style={styles.downloadedActionsRow}>
-                    <TouchableOpacity
-                      style={styles.downloadedActionButton}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handlePlayFile(downloadedVideo);
-                      }}
-                    >
-                      <Ionicons name="play" size={18} color="#FF0000" />
-                      <Text style={[styles.downloadedActionText, { color: '#FF0000' }]}>{t.play}</Text>
-                    </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.downloadedActionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      shareDownloadedFile(downloadedVideo.fileUri, downloadedVideo.fileName, true, downloadedVideo.videoId);
-                    }}
-                  >
-                    <Ionicons name="share" size={18} color="#2196F3" />
-                    <Text style={[styles.downloadedActionText, { color: '#2196F3' }]}>{t.share}</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.downloadedActionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      handleResaveFile(downloadedVideo);
-                    }}
-                  >
-                    <Ionicons name="save" size={18} color="#FF9800" />
-                    <Text style={[styles.downloadedActionText, { color: '#FF9800' }]}>{t.resave}</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={[styles.downloadedActionButton, styles.deleteActionButton]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      Alert.alert(
-                        t.deleteFileTitle,
-                        t.deleteVideoFileMessage.replace('{name}', downloadedVideo.title),
-                        [
-                          { text: t.cancel, style: 'cancel' },
-                          {
-                            text: t.delete,
-                            style: 'destructive',
-                            onPress: async () => {
-                              try {
-                                await FileSystem.deleteAsync(downloadedVideo.fileUri, { idempotent: true });
-                                // ✅ 메타데이터 정리 및 썸네일 캐시 스마트 삭제
-                                await deleteFileWithMetadata(downloadedVideo.fileName, downloadedVideo.videoId);
-                                loadDownloadedFiles();
-                                Alert.alert(t.complete, t.videoFileDeleted);
-                              } catch (error) {
-                                Alert.alert(t.error, t.deleteFileError);
-                              }
-                            }
-                          }
-                        ]
-                      );
-                    }}
-                  >
-                    <Ionicons name="trash" size={18} color="#f44336" />
-                    <Text style={[styles.downloadedActionText, styles.deleteActionText]}>{t.delete}</Text>
-                  </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-              
-              {/* ✅ 음악 행 */}
-              {downloadedAudio && (
-                <View style={styles.downloadedActionsRowContainer}>
-                  <View style={styles.downloadedActionsRowLabel}>
-                    <Ionicons name="musical-notes" size={16} color="#4CAF50" />
-                    <Text style={[styles.downloadedActionsRowLabelText, { color: '#4CAF50' }]}>{t.music}</Text>
-                  </View>
-                  <View style={styles.downloadedActionsRow}>
-                    <TouchableOpacity
-                      style={styles.downloadedActionButton}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handlePlayFile(downloadedAudio);
-                      }}
-                    >
-                      <Ionicons name="play" size={18} color="#4CAF50" />
-                      <Text style={[styles.downloadedActionText, { color: '#4CAF50' }]}>{t.play}</Text>
-                    </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.downloadedActionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      shareDownloadedFile(downloadedAudio.fileUri, downloadedAudio.fileName, false, downloadedAudio.videoId);
-                    }}
-                  >
-                    <Ionicons name="share" size={18} color="#2196F3" />
-                    <Text style={[styles.downloadedActionText, { color: '#2196F3' }]}>{t.share}</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.downloadedActionButton}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      handleResaveFile(downloadedAudio);
-                    }}
-                  >
-                    <Ionicons name="save" size={18} color="#FF9800" />
-                    <Text style={[styles.downloadedActionText, { color: '#FF9800' }]}>{t.resave}</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={[styles.downloadedActionButton, styles.deleteActionButton]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      Alert.alert(
-                        t.deleteFileTitle,
-                        t.deleteMusicFileMessage.replace('{name}', downloadedAudio.title),
-                        [
-                          { text: t.cancel, style: 'cancel' },
-                          {
-                            text: t.delete,
-                            style: 'destructive',
-                            onPress: async () => {
-                              try {
-                                await FileSystem.deleteAsync(downloadedAudio.fileUri, { idempotent: true });
-                                // ✅ 메타데이터 정리 및 썸네일 캐시 스마트 삭제
-                                await deleteFileWithMetadata(downloadedAudio.fileName, downloadedAudio.videoId);
-                                loadDownloadedFiles();
-                                Alert.alert(t.complete, t.musicFileDeleted);
-                              } catch (error) {
-                                Alert.alert(t.error, t.deleteFileError);
-                              }
-                            }
-                          }
-                        ]
-                      );
-                    }}
-                  >
-                    <Ionicons name="trash" size={18} color="#f44336" />
-                    <Text style={[styles.downloadedActionText, styles.deleteActionText]}>{t.delete}</Text>
-                  </TouchableOpacity>
-                  </View>
-                </View>
-              )}
+          <View style={styles.titleRow}>
+            <Text style={styles.videoTitle} numberOfLines={2}>{item.title || 'Video'}</Text>
+            <IconButton
+              icon={isFav ? 'star' : 'star-outline'}
+              size={24}
+              color={isFav ? C.accent : C.sub}
+              style={styles.starButton}
+              label={t.addToFavorites}
+              onPress={() => handleAddFavorite(item)}
+            />
+          </View>
+
+          {!isDownloading && hasDownloadedFiles ? (
+            <>
+              {renderSavedRow(downloadedVideo, true)}
+              {renderSavedRow(downloadedAudio, false)}
+            </>
+          ) : null}
+
+          {isDownloading ? (
+            <View style={styles.progressBox}>
+              <View style={styles.progressHead}>
+                <ActivityIndicator size="small" color={C.accent} />
+                <Text style={styles.progressText}>{isDownloadingVideo ? t.videoDownloading : t.musicDownloading}</Text>
+                <Text style={styles.progressPercent}>{percent}%</Text>
+              </View>
+              <View style={styles.progressBar}>
+                <View style={[styles.progressFill, { width: `${percent}%` }]} />
+              </View>
+              {expectedSizeText ? <Text style={styles.progressSize}>{t.expectedSize}: {expectedSizeText}</Text> : null}
             </View>
-          )}
-          
-          {/* ✅ 다운로드 중일 때: 예상 크기 + 진행률 표시 + 프로그레스 바 */}
-          {isDownloading && (
-            <View style={styles.downloadingContainer}>
-              {expectedSizeText && (
-                <Text style={styles.downloadingExpectedSize}>
-                  {t.expectedSize}: {expectedSizeText}
-                </Text>
-              )}
-              {isDownloadingVideo && (
-                <View style={styles.downloadingItem}>
-                  <ActivityIndicator size="small" color="#FF0000" />
-                  <View style={styles.downloadingProgressWrap}>
-                    <Text style={styles.downloadingText}>
-                      {t.videoDownloading} {Math.round(downloadProgress * 100)}%
-                    </Text>
-                    <View style={styles.downloadingProgressBar}>
-                      <View style={[styles.downloadingProgressBarFill, { width: `${Math.min(100, Math.round(downloadProgress * 100))}%` }]} />
-                    </View>
-                  </View>
-                </View>
-              )}
-              {isDownloadingAudio && (
-                <View style={styles.downloadingItem}>
-                  <ActivityIndicator size="small" color="#4CAF50" />
-                  <View style={styles.downloadingProgressWrap}>
-                    <Text style={styles.downloadingText}>
-                      {t.musicDownloading} {Math.round(downloadProgress * 100)}%
-                    </Text>
-                    <View style={styles.downloadingProgressBar}>
-                      <View style={[styles.downloadingProgressBarFill, { width: `${Math.min(100, Math.round(downloadProgress * 100))}%`, backgroundColor: '#4CAF50' }]} />
-                    </View>
-                  </View>
-                </View>
-              )}
-            </View>
-          )}
-          
-          {/* ✅ 다운로드 버튼 컨테이너 - 항상 표시 (다운로드 중이 아닐 때) */}
-          {!isDownloading && (
+          ) : (
             <View style={styles.buttonContainer}>
-              <TouchableOpacity 
-                style={styles.favoriteButton}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleAddFavorite(item);
-                }}
-              >
-                <Ionicons 
-                  name={favorites.has(item.id) ? "star" : "star-outline"} 
-                  size={20} 
-                  color={favorites.has(item.id) ? "#FFD700" : "#999"} 
-                />
-                <Text style={styles.buttonText}>{t.addToFavorites}</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity 
-                style={styles.videoButton}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleDownloadVideo(item, downloadedVideo);
-                }}
-              >
-                <Ionicons name="videocam" size={20} color="#fff" />
-                <Text style={styles.videoButtonText}>
-                  {getVideoButtonText()}
-                </Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity 
-                style={styles.audioButton}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  handleDownloadAudio(item, downloadedAudio);
-                }}
-              >
-                <Ionicons name="musical-notes" size={20} color="#fff" />
-                <Text style={styles.audioButtonText}>
-                  {getAudioButtonText()}
-                </Text>
-              </TouchableOpacity>
+              <PillButton primary small icon="videocam" title={getVideoButtonText()} style={styles.flex1} onPress={() => handleDownloadVideo(item, downloadedVideo)} />
+              <PillButton small icon="musical-notes" iconColor={C.accent} title={getAudioButtonText()} style={styles.flex1} onPress={() => handleDownloadAudio(item, downloadedAudio)} />
             </View>
           )}
         </View>
@@ -1645,48 +1417,24 @@ export default function SearchScreen({ navigation, route }) {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#FF0000" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
-        {/* 상단 헤더 */}
-        <View style={styles.header}>
-          <TouchableOpacity 
-            style={styles.logoContainer}
-            onPress={() => {
-              // 음악 찾기 화면으로 이동
-              navigation.navigate('MusicRecognition');
-            }}
-            activeOpacity={0.7}
-          >
-            <Image 
-              source={require('../../assets/icon.png')} 
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-          <View style={styles.headerTitleContainer}>
-            <HeaderTitle title={t.appTitle} />
-          </View>
-          <LanguageSelector />
-        </View>
-      </SafeAreaView>
+    <Screen>
+      <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')} />
 
       <View style={styles.searchSection}>
-        <View style={styles.inputContainer}>
+        <View style={styles.field}>
           <TouchableOpacity
             onPress={handlePasteFromClipboard}
-            hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-            style={styles.linkIconButton}
+            hitSlop={{ top: 14, bottom: 14, left: 14, right: 8 }}
             accessibilityRole="button"
             accessibilityLabel={t.importTapToPasteHint || t.orCopyVideoUrl || '클립보드에서 URL 붙여넣기'}
           >
-            <Ionicons name="link" size={20} color="#999" />
+            <Ionicons name="link" size={20} color={C.sub} />
           </TouchableOpacity>
           <TextInput
             ref={textInputRef}
-            style={styles.searchInput}
+            style={styles.fieldInput}
             placeholder={t.videoUrlPlaceholder}
-            placeholderTextColor="#999"
+            placeholderTextColor={C.sub}
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={handleSearch}
@@ -1698,21 +1446,18 @@ export default function SearchScreen({ navigation, route }) {
             onFocus={() => {
               // 포커스 시 전체 선택
               if (query && textInputRef.current) {
-                // React Native에서 TextInput 전체 선택
                 setTimeout(() => {
-                  if (textInputRef.current) {
-                    textInputRef.current.setNativeProps({
-                      selection: { start: 0, end: query.length }
-                    });
-                  }
+                  textInputRef.current?.setNativeProps({ selection: { start: 0, end: query.length } });
                 }, 50);
               }
             }}
             selectTextOnFocus={true}
           />
           {query.length > 0 && (
-            <TouchableOpacity
-              style={styles.clearButton}
+            <IconButton
+              icon="close"
+              size={20}
+              color={C.sub}
               onPress={() => {
                 setQuery('');
                 setResults([]);
@@ -1725,20 +1470,16 @@ export default function SearchScreen({ navigation, route }) {
                 });
                 lastProcessedUrl.current = null;
               }}
-            >
-              <Ionicons name="close-circle" size={20} color="#999" />
-            </TouchableOpacity>
+            />
           )}
         </View>
-        <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
-          <Text style={styles.searchButtonText}>{t.getVideo}</Text>
-        </TouchableOpacity>
+        <PillButton primary title={t.getVideo} onPress={handleSearch} disabled={loading} style={{ marginTop: 10 }} />
       </View>
 
       {/* 다운로드한 파일 섹션 - 항상 고정 위치 */}
       {downloadedFiles.length > 0 && (
-        <View style={styles.downloadedFilesSection}>
-          <Text style={styles.downloadedFilesTitle}>{t.savedFiles}</Text>
+        <View style={styles.savedSection}>
+          <Text style={styles.sectionTitle}>{t.savedFiles}</Text>
           <FlatList
             key="downloaded-files-list"
             data={downloadedFiles}
@@ -1746,16 +1487,16 @@ export default function SearchScreen({ navigation, route }) {
             keyExtractor={(item, index) => `downloaded-${item.fileUri || item.fileName || index}`}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.downloadedFilesList}
+            contentContainerStyle={styles.savedList}
             nestedScrollEnabled={true}
           />
         </View>
       )}
 
-      <View style={styles.resultsContainer}>
+      <View style={styles.flex1}>
         {loading ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#FF0000" />
+            <ActivityIndicator size="large" color={C.accent} />
             <Text style={styles.loadingText}>{t.loadingVideoInfo}</Text>
           </View>
         ) : (
@@ -1769,41 +1510,31 @@ export default function SearchScreen({ navigation, route }) {
             windowSize={10}
             ListEmptyComponent={
               <View style={styles.centerContainer}>
-                <TouchableOpacity 
-                  onPress={openVideoApp}
-                  activeOpacity={0.7}
-                >
-                  <Animated.View 
-                    style={[
-                      styles.videoIconButton,
-                      { transform: [{ scale: pulseAnim }] }
-                    ]}
-                  >
-                    <Text style={styles.emptyIcon}>📺</Text>
-                    <Text style={styles.iconHintText}>{t.getVideoHint}</Text>
+                <TouchableOpacity onPress={openVideoApp} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={t.getVideoHint}>
+                  <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                    <GlowRing size={150}>
+                      <Ionicons name="logo-youtube" size={46} color="#fff" />
+                      <Text style={styles.ringText} numberOfLines={1} adjustsFontSizeToFit>{t.getVideoHint}</Text>
+                    </GlowRing>
                   </Animated.View>
                 </TouchableOpacity>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={[styles.hintRow, { marginTop: 34 }]}>
                   <Text style={styles.emptyText}>{t.shareFromVideoApp}</Text>
-                  <Ionicons name="arrow-redo-outline" size={18} color="#333" style={{ marginLeft: 6 }} />
+                  <Ionicons name="arrow-redo-outline" size={18} color={C.text} />
                 </View>
-                <TouchableOpacity onPress={handlePasteFromClipboard} activeOpacity={0.7}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={styles.emptySubText}>
-                      {t.importTapToPasteHint || t.orCopyVideoUrl}
-                    </Text>
-                    <Ionicons name="copy-outline" size={16} color="#666" style={{ marginLeft: 6 }} />
-                  </View>
+                <TouchableOpacity style={styles.hintRow} onPress={handlePasteFromClipboard} activeOpacity={0.7}>
+                  <Text style={styles.emptySubText}>{t.importTapToPasteHint || t.orCopyVideoUrl}</Text>
+                  <Ionicons name="copy-outline" size={16} color={C.accent} />
                 </TouchableOpacity>
               </View>
             }
             contentContainerStyle={results.length === 0 ? styles.listContentEmpty : styles.listContent}
-            ListFooterComponent={results.length > 0 ? <AdBanner style={{ marginTop: 20 }} /> : null}
+            ListFooterComponent={results.length > 0 ? <AdBanner style={{ marginTop: 4, paddingHorizontal: 0 }} /> : null}
           />
         )}
       </View>
-      
-      {/* ✅ 커스텀 Alert 모달 (빨간 글씨 안내 메시지 포함) */}
+
+      {/* ✅ 안내 창 (다시 저장 안내 포함) */}
       <Modal
         visible={customAlert.visible}
         transparent={true}
@@ -1816,11 +1547,12 @@ export default function SearchScreen({ navigation, route }) {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{customAlert.title}</Text>
             <Text style={styles.modalMessage}>{customAlert.message}</Text>
-            {customAlert.subMessage && (
-              <Text style={styles.modalSubMessage}>{customAlert.subMessage}</Text>
-            )}
-            <TouchableOpacity
-              style={styles.modalButton}
+            {customAlert.subMessage ? <Text style={styles.modalSubMessage}>{customAlert.subMessage}</Text> : null}
+            <PillButton
+              primary
+              small
+              title={t.ok}
+              style={{ marginTop: 18 }}
               onPress={() => {
                 if (customAlert.onConfirm) {
                   customAlert.onConfirm();
@@ -1828,527 +1560,65 @@ export default function SearchScreen({ navigation, route }) {
                   setCustomAlert({ visible: false, title: '', message: '', subMessage: '', onConfirm: null });
                 }
               }}
-            >
-              <Text style={styles.modalButtonText}>{t.ok}</Text>
-            </TouchableOpacity>
+            />
           </View>
         </View>
       </Modal>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  safeArea: {
-    backgroundColor: '#FF0000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FF0000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#cc0000',
-  },
-  logoContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginRight: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 44,
-    height: 44,
-    resizeMode: 'cover',
-  },
-  logoIcon3D: {
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 8, // Android
-    transform: [{ rotateY: '15deg' }, { perspective: 1000 }],
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  searchSection: {
-    flexDirection: 'row',
-    padding: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    alignItems: 'center',
-  },
-  inputContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    marginRight: 8,
-    paddingHorizontal: 12,
-    minHeight: 48,
-  },
-  linkIconButton: {
-    marginRight: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  searchInput: {
-    flex: 1,
-    minHeight: 48,
-    maxHeight: 48,
-    fontSize: 14,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-    paddingVertical: 0,
-  },
-  clearButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  searchButton: {
-    height: 48,
-    paddingHorizontal: 24,
-    backgroundColor: '#FF0000',
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  searchButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  resultsContainer: {
-    flex: 1,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-    paddingVertical: 40,
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  emptyIcon: {
-    fontSize: 72,
-    marginBottom: 0,
-    textAlign: 'center',
-  },
-  videoIconButton: {
-    padding: 24,
-    borderRadius: 28,
-    backgroundColor: '#fff',
-    marginBottom: 20,
-    borderWidth: 3,
-    borderColor: '#FF0000',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#FF0000',
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 10,
-    minWidth: 160,
-    maxWidth: 200,
-  },
-  iconHintText: {
-    fontSize: 16,
-    color: '#FF0000',
-    fontWeight: '700',
-    marginTop: 10,
-    textAlign: 'center',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    textAlign: 'center',
-    marginBottom: 12,
-    marginTop: 8,
-    lineHeight: 24,
-  },
-  emptySubText: {
-    color: '#666',
-    fontSize: 14,
-    textAlign: 'center',
-    paddingHorizontal: 40,
-    lineHeight: 20,
-    fontWeight: '400',
-  },
-  highlightedText: {
-    color: '#FF0000',
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-  listContent: {
-    padding: 16,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-  },
-  videoItem: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 16,
-    marginHorizontal: 16,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  videoThumbnail: {
-    width: '100%',
-    height: 200,
-    backgroundColor: '#ddd',
-  },
-  videoContent: {
-    padding: 16,
-    position: 'relative',
-  },
-  removeResultButton: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    zIndex: 10,
-    padding: 4,
-  },
-  videoTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 16,
-    lineHeight: 22,
-    paddingRight: 32,
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  favoriteButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFE5E5',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  videoButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FF0000',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  audioButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#4CAF50',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  buttonText: {
-    color: '#333',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  videoButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  audioButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  downloadedFilesSection: {
-    paddingVertical: 16,
-    paddingTop: 16,
-    paddingBottom: 16,
-    paddingLeft: 0,
-    paddingRight: 0,
-    backgroundColor: '#fff',
-    marginBottom: 0,
-  },
-  downloadedFilesTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-    paddingHorizontal: 16,
-  },
-  downloadedFilesList: {
-    paddingLeft: 16,
-    paddingRight: 16,
-  },
-  downloadedFileItemFirst: {
-    marginLeft: 0,
-  },
-  downloadedFileItem: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    marginLeft: 0,
-    marginRight: 12,
-    width: 280,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  downloadedFileInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  downloadedFileThumbnailContainer: {
-    width: 60,
-    height: 45,
-    marginRight: 12,
-    position: 'relative',
-  },
-  downloadedFileThumbnail: {
-    width: 60,
-    height: 45,
-    borderRadius: 8,
-    backgroundColor: '#ddd',
-  },
-  downloadedFileThumbnailPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-  },
-  downloadedFileThumbnailIcon: {
-    position: 'absolute',
-    bottom: 4,
-    right: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    borderRadius: 10,
-    width: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  downloadedFileDetails: {
-    flex: 1,
-  },
-  downloadedFileName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  downloadedFileSize: {
-    fontSize: 12,
-    color: '#999',
-  },
-  downloadedFileActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-  },
-  downloadedFileActionButton: {
-    padding: 8,
-    borderRadius: 6,
-    backgroundColor: '#f0f0f0',
-  },
-  buttonText: {
-    color: '#333',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  videoThumbnailDisabled: {
-    opacity: 0.6,
-  },
-  downloadedActionsContainer: {
-    marginTop: 8,
-    gap: 8,
-  },
-  downloadedActionsRowContainer: {
-    marginBottom: 8,
-  },
-  downloadedActionsRowLabel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-    gap: 4,
-  },
-  downloadedActionsRowLabelText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FF0000',
-  },
-  downloadedActionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  downloadedActionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f5f5f5',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  downloadedActionText: {
-    fontSize: 11,
-    color: '#666',
-    marginLeft: 4,
-    fontWeight: '500',
-  },
-  deleteActionButton: {
-    backgroundColor: '#ffebee',
-  },
-  deleteActionText: {
-    color: '#f44336',
-  },
-  downloadingContainer: {
-    marginTop: 8,
-    padding: 8,
-    backgroundColor: '#f9f9f9',
-    borderRadius: 6,
-  },
-  downloadingExpectedSize: {
-    fontSize: 12,
-    color: '#888',
-    marginBottom: 6,
-  },
-  downloadingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  downloadingProgressWrap: {
-    flex: 1,
-    marginLeft: 8,
-  },
-  downloadingText: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 4,
-  },
-  downloadingProgressBar: {
-    height: 6,
-    backgroundColor: '#e0e0e0',
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  downloadingProgressBarFill: {
-    height: '100%',
-    backgroundColor: '#FF0000',
-    borderRadius: 3,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContent: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 20,
-    width: '80%',
-    maxWidth: 400,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 12,
-  },
-  modalMessage: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
-    lineHeight: 20,
-  },
-  modalSubMessage: {
-    fontSize: 12,
-    color: '#f44336',
-    marginTop: 8,
-    lineHeight: 18,
-    fontWeight: '500',
-  },
-  modalButton: {
-    backgroundColor: '#FF0000',
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  modalButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  flex1: { flex: 1 },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  searchSection: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
+  field: { flexDirection: 'row', alignItems: 'center', height: 54, paddingLeft: 14, paddingRight: 5, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  fieldInput: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 0, paddingHorizontal: 10 },
+  sectionTitle: { paddingHorizontal: 20, marginBottom: 10, fontSize: 17, fontWeight: '700', color: C.text },
+  // 저장한 파일 (옆으로 넘기는 목록)
+  savedSection: { paddingBottom: 14 },
+  savedList: { paddingHorizontal: 20, gap: 10 },
+  savedCard: { width: 270, padding: 12, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.card },
+  savedInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  savedThumb: { width: 68, height: 44, borderRadius: 10, backgroundColor: C.cardAlt },
+  savedText: { flex: 1, marginLeft: 10 },
+  savedTitle: { fontSize: 14, fontWeight: '600', color: C.text },
+  savedMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
+  savedSize: { fontSize: 12, color: C.sub },
+  // 빈 화면
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30, paddingVertical: 30 },
+  loadingText: { marginTop: 16, fontSize: 16, color: C.sub },
+  ringText: { marginTop: 4, paddingHorizontal: 14, fontSize: 15, fontWeight: '700', color: C.text },
+  hintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
+  emptyText: { flexShrink: 1, fontSize: 18, lineHeight: 25, fontWeight: '700', color: C.text, textAlign: 'center' },
+  emptySubText: { flexShrink: 1, fontSize: 14, lineHeight: 21, color: C.sub, textAlign: 'center' },
+  // 가져온 영상
+  listContent: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 20 },
+  listContentEmpty: { flexGrow: 1 },
+  videoItem: { marginBottom: 16, borderWidth: 1, borderColor: C.line, borderRadius: 20, backgroundColor: C.card, overflow: 'hidden' },
+  videoThumbnail: { width: '100%', aspectRatio: 16 / 9, backgroundColor: C.cardAlt },
+  dimmed: { opacity: 0.5 },
+  removeResultButton: { position: 'absolute', top: 8, right: 8, borderRadius: 22, backgroundColor: 'rgba(9,9,17,0.8)' },
+  videoContent: { padding: 16 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  videoTitle: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '600', color: C.text },
+  buttonContainer: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  starButton: { marginTop: -10, marginRight: -10 },
+  savedRow: { marginTop: 14 },
+  savedRowLabel: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 7 },
+  savedRowText: { fontSize: 13, fontWeight: '600', color: C.accent },
+  // 받는 중
+  progressBox: { marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: C.cardAlt },
+  progressHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  progressText: { flex: 1, fontSize: 14, fontWeight: '600', color: C.text },
+  progressPercent: { fontSize: 16, fontWeight: '700', color: C.accent },
+  progressBar: { height: 8, marginTop: 12, borderRadius: 4, backgroundColor: C.line, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: C.fill },
+  progressSize: { marginTop: 8, fontSize: 12, color: C.sub },
+  // 안내 창
+  modalOverlay: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)' },
+  modalContent: { width: '100%', maxWidth: 400, padding: 22, borderWidth: 1, borderColor: C.line, borderRadius: 20, backgroundColor: C.cardAlt },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 10 },
+  modalMessage: { fontSize: 15, lineHeight: 22, color: C.text },
+  modalSubMessage: { marginTop: 10, fontSize: 13, lineHeight: 19, color: C.danger },
 });

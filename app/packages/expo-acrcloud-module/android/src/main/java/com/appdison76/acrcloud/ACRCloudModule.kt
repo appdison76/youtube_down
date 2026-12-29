@@ -173,21 +173,7 @@ class ACRCloudModule : Module() {
             
             if (audioRecord.state == AudioRecord.STATE_INITIALIZED) {
               Log.d("ACRCloudModule", "✅ AudioRecord initialized successfully - microphone is accessible")
-              try {
-                audioRecord.startRecording()
-                Log.d("ACRCloudModule", "✅ AudioRecord.startRecording() succeeded - microphone is working!")
-                audioRecord.stop()
-              } catch (e: Exception) {
-                Log.e("ACRCloudModule", "❌ AudioRecord.startRecording() failed: ${e.message}")
-                Log.e("ACRCloudModule", "❌ This means microphone is blocked or in use by another app")
-                Log.e("ACRCloudModule", "❌ Common causes:")
-                Log.e("ACRCloudModule", "   1. Another app is using the microphone (phone call, voice recorder, etc.)")
-                Log.e("ACRCloudModule", "   2. Android 12+ privacy setting: Settings > Privacy > Microphone access is OFF")
-                Log.e("ACRCloudModule", "   3. System-level microphone restriction")
-                audioRecord.release()
-                audioRecord = null
-                return@AsyncFunction promise.reject("MICROPHONE_BLOCKED", "Microphone is blocked or in use. Error: ${e.message}", e)
-              }
+              // 여기서 녹음을 시작해 보지 않는다. 마이크는 노래 찾기를 눌렀을 때만 켜져야 한다.
             } else {
               Log.e("ACRCloudModule", "❌ AudioRecord initialization failed - state: ${audioRecord.state}")
               Log.e("ACRCloudModule", "❌ Microphone may be blocked or hardware issue")

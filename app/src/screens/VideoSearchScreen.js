@@ -8,20 +8,19 @@ import {
   TouchableOpacity,
   Image,
   Alert,
+  Keyboard,
   Platform,
-  StatusBar,
   ActivityIndicator,
   InteractionManager,
   Linking,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { searchVideos, getAutocomplete } from '../services/downloadService';
 import { addFavorite, removeFavorite, isFavorite, initDatabase } from '../services/database';
 import AdBanner from '../components/AdBanner';
-import HeaderTitle from '../components/HeaderTitle';
-import LanguageSelector from '../components/LanguageSelector';
+import { C } from '../theme';
+import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 
@@ -39,6 +38,7 @@ export default function VideoSearchScreen({ navigation, route }) {
   const [favorites, setFavorites] = useState(new Set()); // 즐겨찾기 ID Set
   const [suggestions, setSuggestions] = useState([]); // 자동완성 제안 목록
   const [showSuggestions, setShowSuggestions] = useState(false); // 자동완성 표시 여부
+  const searchedQueryRef = useRef(''); // 방금 검색한 말 (검색 뒤 추천 목록이 다시 열리지 않게)
   const [searchHistory, setSearchHistory] = useState([]); // 로컬 검색 이력
   const [autocompleteEnabled, setAutocompleteEnabled] = useState(true); // 자동완성 활성화 여부
   const autocompleteTimerRef = useRef(null); // 디바운싱 타이머
@@ -193,7 +193,9 @@ export default function VideoSearchScreen({ navigation, route }) {
 
     const query = searchQuery.trim();
     
-    if (query.length < 2) {
+    if (query !== searchedQueryRef.current) searchedQueryRef.current = '';
+
+    if (query.length < 2 || query === searchedQueryRef.current) {
       setSuggestions([]);
       setShowSuggestions(false);
       return;
@@ -256,6 +258,9 @@ export default function VideoSearchScreen({ navigation, route }) {
     }
 
     // 자동완성 숨기기
+    Keyboard.dismiss();
+    searchedQueryRef.current = searchQuery.trim();
+    if (autocompleteTimerRef.current) clearTimeout(autocompleteTimerRef.current);
     setShowSuggestions(false);
 
     try {
@@ -301,7 +306,8 @@ export default function VideoSearchScreen({ navigation, route }) {
           ]
         );
       } else {
-        Alert.alert(t.searchErrorTitle, error.message || t.searchError);
+        // 서버가 보내는 안내는 한국어라서 다른 언어에서는 번역된 문구를 보여준다
+        Alert.alert(t.searchErrorTitle, (currentLanguage === 'ko' && error.message) || t.searchError);
       }
       setLoading(false);
     }
@@ -460,93 +466,40 @@ export default function VideoSearchScreen({ navigation, route }) {
     const isFav = favorites.has(item.id);
     
     return (
-      <TouchableOpacity 
-        style={styles.searchItem}
-        onPress={() => handleSelectVideo(item)}
-        activeOpacity={0.8}
-      >
-        {item.thumbnail && (
-          <Image 
-            source={{ uri: item.thumbnail }} 
-            style={styles.searchThumbnail}
-            resizeMode="cover"
-          />
+      <TouchableOpacity style={styles.row} onPress={() => handleSelectVideo(item)} activeOpacity={0.7}>
+        {item.thumbnail ? (
+          <Image source={{ uri: item.thumbnail }} style={styles.thumb} resizeMode="cover" />
+        ) : (
+          <View style={styles.thumb} />
         )}
-        <View style={styles.searchContent}>
-          <Text style={styles.searchTitle} numberOfLines={2}>
-            {item.title}
-          </Text>
-          {item.author && (
-            <Text style={styles.searchAuthor} numberOfLines={1}>
-              {item.author}
-            </Text>
-          )}
+        <View style={styles.rowText}>
+          <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
+          {item.author ? <Text style={styles.rowAuthor} numberOfLines={1}>{item.author}</Text> : null}
         </View>
-        <View style={styles.searchItemActions}>
-          <TouchableOpacity
-            style={styles.playButton}
-            onPress={(e) => {
-              e.stopPropagation();
-              openVideo(item);
-            }}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="play-circle" size={24} color="#FF0000" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.favoriteButton}
-            onPress={(e) => {
-              e.stopPropagation();
-              handleToggleFavorite(item);
-            }}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons 
-              name={isFav ? "star" : "star-outline"} 
-              size={24} 
-              color={isFav ? "#FFD700" : "#999"} 
-            />
-          </TouchableOpacity>
-        </View>
+        <IconButton icon="play" size={20} color={C.accent} label={t.play} onPress={() => openVideo(item)} />
+        <IconButton
+          icon={isFav ? 'star' : 'star-outline'}
+          size={21}
+          color={isFav ? C.accent : C.sub}
+          label={t.addToFavorites}
+          onPress={() => handleToggleFavorite(item)}
+        />
       </TouchableOpacity>
     );
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#FF0000" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
-        {/* 상단 헤더 */}
-        <View style={styles.header}>
-          <TouchableOpacity 
-            style={styles.logoContainer}
-            onPress={() => {
-              // 음악 찾기 화면으로 이동
-              navigation.navigate('MusicRecognition');
-            }}
-            activeOpacity={0.7}
-          >
-            <Image 
-              source={require('../../assets/icon.png')} 
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-          <View style={styles.headerTitleContainer}>
-            <HeaderTitle title={t.appTitle} />
-          </View>
-          <LanguageSelector />
-        </View>
-      </SafeAreaView>
+    <Screen>
+      <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')} />
 
       {/* 검색 바 */}
       <View style={styles.searchSection}>
-        <View style={styles.searchContainer}>
-          <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
+        <View style={styles.field}>
+          <Ionicons name="search" size={20} color={C.sub} />
           <TextInput
-            style={styles.searchInput}
+            style={styles.fieldInput}
             placeholder={t.videoSearchPlaceholder}
-            placeholderTextColor="#999"
+            placeholderTextColor={C.sub}
             value={searchQuery}
             onChangeText={setSearchQuery}
             onSubmitEditing={handleSearch}
@@ -554,19 +507,17 @@ export default function VideoSearchScreen({ navigation, route }) {
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <TouchableOpacity
-            style={styles.autocompleteToggleButton}
+          <IconButton
+            icon={autocompleteEnabled ? 'bulb' : 'bulb-outline'}
+            size={20}
+            color={autocompleteEnabled ? C.accent : C.sub}
             onPress={() => saveAutocompleteSetting(!autocompleteEnabled)}
-          >
-            <Ionicons 
-              name={autocompleteEnabled ? "bulb" : "bulb-outline"} 
-              size={20} 
-              color={autocompleteEnabled ? "#4CAF50" : "#999"} 
-            />
-          </TouchableOpacity>
+          />
           {searchQuery.length > 0 && (
-            <TouchableOpacity
-              style={styles.clearButton}
+            <IconButton
+              icon="close"
+              size={20}
+              color={C.sub}
               onPress={() => {
                 setSearchQuery('');
                 setResults([]);
@@ -576,27 +527,12 @@ export default function VideoSearchScreen({ navigation, route }) {
                   searchResults: [],
                 });
               }}
-            >
-              <Ionicons name="close-circle" size={20} color="#999" />
-            </TouchableOpacity>
+            />
           )}
         </View>
-        <TouchableOpacity 
-          style={[styles.searchButton, loading && styles.searchButtonDisabled]} 
-          onPress={handleSearch}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Text style={styles.searchButtonText}>{t.searchButton}</Text>
-          )}
-        </TouchableOpacity>
-        {results.length === 0 && !loading && (
-          <Text style={styles.searchHintText}>
-            {t.searchHint}
-          </Text>
-        )}
+        <PillButton primary title={loading ? '' : t.searchButton} onPress={handleSearch} disabled={loading} style={{ marginTop: 10 }}>
+          {loading ? <ActivityIndicator size="small" color="#fff" /> : null}
+        </PillButton>
       </View>
 
       {/* 자동완성 목록 */}
@@ -649,7 +585,8 @@ export default function VideoSearchScreen({ navigation, route }) {
                           ]
                         );
                       } else {
-                        Alert.alert(t.searchErrorTitle, error.message || t.searchError);
+                        // 서버가 보내는 안내는 한국어라서 다른 언어에서는 번역된 문구를 보여준다
+        Alert.alert(t.searchErrorTitle, (currentLanguage === 'ko' && error.message) || t.searchError);
                       }
                       setLoading(false);
                     }
@@ -660,7 +597,7 @@ export default function VideoSearchScreen({ navigation, route }) {
                 <Ionicons 
                   name={item.isLocal ? "time-outline" : "search-outline"} 
                   size={18} 
-                  color={item.isLocal ? "#FF6B6B" : "#999"} 
+                  color={item.isLocal ? C.accent : C.sub} 
                   style={styles.suggestionIcon}
                 />
                 <Text style={styles.suggestionText} numberOfLines={1}>
@@ -677,7 +614,7 @@ export default function VideoSearchScreen({ navigation, route }) {
                       }}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
-                      <Ionicons name="close-circle" size={20} color="#999" />
+                      <Ionicons name="close" size={18} color={C.sub} />
                     </TouchableOpacity>
                   </>
                 )}
@@ -690,7 +627,7 @@ export default function VideoSearchScreen({ navigation, route }) {
 
       {loading && results.length === 0 ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#FF0000" />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>{t.searching}</Text>
         </View>
       ) : (
@@ -699,229 +636,48 @@ export default function VideoSearchScreen({ navigation, route }) {
           renderItem={renderSearchItem}
           keyExtractor={(item, index) => item.type === 'ad' ? item.id : (item.id || `search-${index}`)}
           ListEmptyComponent={
-            <View style={styles.centerContainer}>
-              <Ionicons name="search-outline" size={64} color="#ddd" />
-              <Text style={styles.emptyText}>
-                {searchQuery ? t.noSearchResults : t.videoSearch}
-              </Text>
-              <Text style={styles.emptySubText}>
-                {searchQuery ? t.tryDifferentQuery : t.searchHintDescription}
-              </Text>
+            <View style={styles.emptyStateWrapper}>
+              <View style={styles.emptyStateHeader}>
+                <Ionicons name="search-outline" size={56} color={C.accent} />
+                <Text style={styles.emptyText}>
+                  {searchQuery ? t.noSearchResults : t.videoSearch}
+                </Text>
+                <Text style={styles.emptySubText}>
+                  {searchQuery ? t.tryDifferentQuery : t.searchHintDescription}
+                </Text>
+              </View>
             </View>
           }
           contentContainerStyle={results.length === 0 ? styles.listContentEmpty : styles.listContent}
         />
       )}
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  safeArea: {
-    backgroundColor: '#FF0000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FF0000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#cc0000',
-  },
-  logoContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginRight: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 44,
-    height: 44,
-    resizeMode: 'cover',
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  searchSection: {
-    padding: 16,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    minHeight: 48,
-    marginBottom: 12,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#333',
-    paddingVertical: 0,
-  },
-  clearButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  autocompleteToggleButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  searchButton: {
-    backgroundColor: '#FF0000',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchButtonDisabled: {
-    opacity: 0.6,
-  },
-  searchButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  searchHintText: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 8,
-    textAlign: 'center',
-    paddingHorizontal: 8,
-    lineHeight: 18,
-  },
-  suggestionsContainer: {
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    maxHeight: 200,
-  },
-  suggestionItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  suggestionIcon: {
-    marginRight: 12,
-  },
-  suggestionText: {
-    flex: 1,
-    fontSize: 14,
-    color: '#333',
-  },
-  suggestionLabel: {
-    fontSize: 11,
-    color: '#999',
-    marginLeft: 8,
-  },
-  suggestionDeleteButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-  },
-  loadingText: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 12,
-  },
-  listContent: {
-    padding: 16,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-  },
-  searchItem: {
-    backgroundColor: '#f9f9f9',
-    borderRadius: 12,
-    marginBottom: 12,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  searchThumbnail: {
-    width: 120,
-    height: 90,
-    backgroundColor: '#ddd',
-  },
-  searchContent: {
-    flex: 1,
-    padding: 12,
-    justifyContent: 'center',
-  },
-  searchTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  searchAuthor: {
-    fontSize: 14,
-    color: '#666',
-  },
-  searchItemActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 8,
-    gap: 8,
-  },
-  playButton: {
-    padding: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  favoriteButton: {
-    padding: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptySubText: {
-    fontSize: 14,
-    color: '#999',
-    textAlign: 'center',
-  },
+  searchSection: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  field: { flexDirection: 'row', alignItems: 'center', height: 54, paddingLeft: 14, paddingRight: 5, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  fieldInput: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 0, paddingHorizontal: 10 },
+  suggestionsContainer: { marginHorizontal: 20, marginBottom: 8, maxHeight: 240, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.cardAlt, overflow: 'hidden' },
+  suggestionItem: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  suggestionIcon: { marginRight: 12 },
+  suggestionText: { flex: 1, fontSize: 15, color: C.text },
+  suggestionLabel: { fontSize: 12, color: C.sub, marginLeft: 8 },
+  suggestionDeleteButton: { marginLeft: 8, padding: 4 },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40 },
+  loadingText: { fontSize: 16, color: C.sub, marginTop: 12 },
+  /** 검색 결과 없을 때: 안내는 위쪽, 네이티브 광고는 아래쪽 */
+  emptyStateWrapper: { flex: 1, width: '100%', minHeight: 320, paddingHorizontal: 20, paddingBottom: 16 },
+  emptyStateHeader: { alignItems: 'center', paddingTop: 36, paddingHorizontal: 20 },
+  emptyStateSpacer: { flex: 1, minHeight: 16 },
+  emptyText: { fontSize: 19, fontWeight: '700', color: C.text, marginTop: 16, marginBottom: 8 },
+  emptySubText: { fontSize: 14, lineHeight: 21, color: C.sub, textAlign: 'center' },
+  listContent: { paddingBottom: 20 },
+  listContentEmpty: { flexGrow: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 76, paddingLeft: 20, paddingRight: 8 },
+  thumb: { width: 92, height: 58, borderRadius: 12, backgroundColor: C.cardAlt },
+  rowText: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: C.text },
+  rowAuthor: { fontSize: 13, color: C.sub, marginTop: 2 },
 });
-

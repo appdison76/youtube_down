@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Text, Dimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
+import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 
 const { width } = Dimensions.get('window');
@@ -180,20 +181,21 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     minHeight: 180,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     alignItems: 'center',
   },
   disclaimer: {
     fontSize: 11,
-    color: '#999',
+    color: C.sub,
     textAlign: 'center',
     marginBottom: 8,
   },
   webviewContainer: {
     width: '100%',
     height: 140,
+    borderRadius: 14,
     backgroundColor: '#fff',
     overflow: 'hidden',
   },
@@ -206,7 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     minHeight: 50,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     paddingVertical: 0,
     paddingHorizontal: 0,
     overflow: 'visible',
@@ -214,7 +216,7 @@ const styles = StyleSheet.create({
   admobWrapper: {
     width: 320,
     height: 50,
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'visible',
@@ -224,7 +226,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
   },
   admobBannerStyle: {
-    backgroundColor: '#fff',
+    backgroundColor: 'transparent',
     width: 320,
     height: 50,
     alignSelf: 'center',

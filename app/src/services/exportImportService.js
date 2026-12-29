@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { texts } from '../locales/current';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -56,7 +57,7 @@ export const exportData = async () => {
   }
   await Sharing.shareAsync(path, {
     mimeType: 'application/json',
-    dialogTitle: '찜하기 백업 저장',
+    dialogTitle: texts().backupSaveTitle,
   });
   return { success: true, path, shared: true };
 };

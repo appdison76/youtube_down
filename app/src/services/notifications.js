@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { texts } from '../locales/current';
 
 // 알림 핸들러 설정
 Notifications.setNotificationHandler({
@@ -69,7 +70,7 @@ export const sendLocalNotification = async (title, body, data = {}) => {
  * 음악 인식 결과 알림 발송
  */
 export const sendRecognitionNotification = async (title, artist, data = {}) => {
-  const notificationTitle = '🎵 음악 인식 완료';
+  const notificationTitle = `🎵 ${texts().recognitionDone}`;
   const notificationBody = artist 
     ? `${title} - ${artist}`
     : title;
@@ -86,8 +87,8 @@ export const sendRecognitionNotification = async (title, artist, data = {}) => {
  * 음악 인식 실패 알림 발송
  */
 export const sendRecognitionFailedNotification = async (message) => {
-  const notificationTitle = '❌ 음악 인식 실패';
-  const notificationBody = message || '음악을 찾을 수 없습니다.';
+  const notificationTitle = `❌ ${texts().recognitionFailedTitle}`;
+  const notificationBody = message || texts().musicRecognitionNoResult;
   
   return await sendLocalNotification(notificationTitle, notificationBody, {
     type: 'recognition_failed',

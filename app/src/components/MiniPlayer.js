@@ -7,6 +7,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { C } from '../theme';
 
 export default function MiniPlayer({ 
   isVisible,
@@ -30,7 +31,7 @@ export default function MiniPlayer({
           <Ionicons 
             name={currentItem.isVideo ? "videocam" : "musical-notes"} 
             size={16} 
-            color={currentItem.isVideo ? "#FF0000" : "#4CAF50"} 
+            color={C.accent} 
             style={styles.typeIcon}
           />
           <View style={styles.textContainer}>
@@ -51,7 +52,7 @@ export default function MiniPlayer({
             <Ionicons 
               name="play-skip-back" 
               size={20} 
-              color={currentIndex === 0 ? "#ccc" : "#333"} 
+              color={currentIndex === 0 ? C.line : C.text} 
             />
           </TouchableOpacity>
           <TouchableOpacity
@@ -72,14 +73,14 @@ export default function MiniPlayer({
             <Ionicons 
               name="play-skip-forward" 
               size={20} 
-              color={currentIndex === totalItems - 1 ? "#ccc" : "#333"} 
+              color={currentIndex === totalItems - 1 ? C.line : C.text} 
             />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.closeButton}
             onPress={onClose}
           >
-            <Ionicons name="close" size={20} color="#666" />
+            <Ionicons name="close" size={20} color={C.sub} />
           </TouchableOpacity>
         </View>
       </View>
@@ -93,9 +94,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: C.cardAlt,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: C.line,
     paddingBottom: Platform.OS === 'ios' ? 34 : 16,
     shadowColor: '#000',
     shadowOffset: {
@@ -128,12 +129,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#333',
+    color: C.text,
     marginBottom: 2,
   },
   subtitle: {
     fontSize: 12,
-    color: '#999',
+    color: C.sub,
   },
   controls: {
     flexDirection: 'row',
@@ -144,7 +145,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   playButton: {
-    backgroundColor: '#ff6b6b',
+    backgroundColor: C.fill,
     borderRadius: 20,
     width: 40,
     height: 40,

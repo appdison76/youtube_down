@@ -7,7 +7,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  StatusBar,
   Animated,
   NativeEventEmitter,
   NativeModules,
@@ -17,13 +16,11 @@ import {
   Image,
   AppState,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import AdBanner from '../components/AdBanner';
-import HeaderTitle from '../components/HeaderTitle';
-import LanguageSelector from '../components/LanguageSelector';
+import { C } from '../theme';
+import { Screen, AppHeader, IconButton, PillButton, GlowRing, SoundBars } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { searchVideos } from '../services/downloadService';
@@ -37,6 +34,7 @@ import {
   setupNotificationListeners,
   requestNotificationPermission 
 } from '../services/notifications';
+import { texts } from '../locales/current';
 
 export default function MusicRecognitionScreen({ navigation }) {
   const { currentLanguage } = useLanguage();
@@ -63,6 +61,7 @@ export default function MusicRecognitionScreen({ navigation }) {
   }, [recognitionResult]);
   const [loadingYoutube, setLoadingYoutube] = useState(false);
   const [recording, setRecording] = useState(null);
+  const [listenSeconds, setListenSeconds] = useState(0);
   const [favorites, setFavorites] = useState(new Set()); // 즐겨찾기 ID Set
   // 내부 소리 모드 제거 - 주변 소리 모드만 사용
   const useInternalAudio = false;
@@ -70,6 +69,10 @@ export default function MusicRecognitionScreen({ navigation }) {
   const circleAnims = useRef([0, 1, 2, 3, 4].map(() => ({ scale: new Animated.Value(0.6), opacity: new Animated.Value(0.4) }))).current;
   const recordingTimeoutRef = useRef(null);
   const appStateRef = useRef(AppState.currentState);
+  const recognitionResultRef = useRef(null); // 시간이 지나 끝날 때 최신 결과를 보기 위함
+  recognitionResultRef.current = recognitionResult;
+  const runIdRef = useRef(0); // 듣기를 시작·중지할 때마다 바뀌는 번호 (중지한 듣기가 다시 이어지지 않게)
+  const cancelShazamWaitRef = useRef(null);
   const shouldContinueRecognitionRef = useRef(true); // 인식 계속 여부 플래그
 
   // ACRCloud 초기화 및 이벤트 리스너 설정
@@ -321,10 +324,10 @@ export default function MusicRecognitionScreen({ navigation }) {
           let errorMessage;
           if (isNoResult) {
             // ACRCloud DB에 없는 경우
-            errorMessage = t.musicRecognitionNoResult || '음악을 찾을 수 없습니다.\n\n- 음악의 다른 구간을 시도해보세요\n- 다른 곡으로 다시 시도해보세요';
+            errorMessage = texts().musicRecognitionNoResult;
           } else {
             // 다른 에러 (마이크 문제, 음악 재생 안 됨 등)
-            errorMessage = t.musicRecognitionFailed || '음악을 인식하지 못했습니다.\n\n- 음악이 재생 중인지 확인하세요\n- 마이크가 음악 소리를 들을 수 있는지 확인하세요\n- 주변이 너무 시끄럽지 않은지 확인하세요';
+            errorMessage = texts().musicRecognitionFailed;
           }
           
           // 화면에 에러 메시지 표시 (Alert 대신)
@@ -501,8 +504,8 @@ export default function MusicRecognitionScreen({ navigation }) {
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.2,
-            duration: 1000,
+            toValue: 1.04,
+            duration: 800,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
@@ -519,11 +522,20 @@ export default function MusicRecognitionScreen({ navigation }) {
     }
   }, [isRecognizing]);
 
+  // 듣고 있는 시간(초) — 언제 끝날지는 정해져 있지 않아 올라가는 숫자로 보여준다
+  useEffect(() => {
+    if (!isRecognizing) return;
+    setListenSeconds(0);
+    const startedAt = Date.now();
+    const timer = setInterval(() => setListenSeconds(Math.floor((Date.now() - startedAt) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, [isRecognizing]);
+
   // 샤잠 스타일 동심원 펄스 애니메이션
   useEffect(() => {
     if (!isRecognizing) {
       circleAnims.forEach(({ scale, opacity }) => {
-        scale.setValue(0.6);
+        scale.setValue(1);
         opacity.setValue(0);
       });
       return;
@@ -534,11 +546,11 @@ export default function MusicRecognitionScreen({ navigation }) {
         Animated.sequence([
           Animated.delay(delay),
           Animated.parallel([
-            Animated.timing(scale, { toValue: 2.2, duration: 2000, useNativeDriver: true }),
+            Animated.timing(scale, { toValue: 1.7, duration: 2000, useNativeDriver: true }),
             Animated.timing(opacity, { toValue: 0, duration: 2000, useNativeDriver: true }),
           ]),
           Animated.parallel([
-            Animated.timing(scale, { toValue: 0.6, duration: 1, useNativeDriver: true }),
+            Animated.timing(scale, { toValue: 1, duration: 1, useNativeDriver: true }),
             Animated.timing(opacity, { toValue: 0.4, duration: 1, useNativeDriver: true }),
           ]),
         ]),
@@ -625,7 +637,7 @@ export default function MusicRecognitionScreen({ navigation }) {
               'android.permission.FOREGROUND_SERVICE_MICROPHONE',
               {
                 title: t.musicRecognitionPermissionTitle,
-                message: '백그라운드에서 음악 인식을 위해 마이크 포그라운드 서비스 권한이 필요합니다.',
+                message: t.micBackgroundPermission,
                 buttonNeutral: t.later,
                 buttonNegative: t.cancel,
                 buttonPositive: t.allow,
@@ -667,6 +679,8 @@ export default function MusicRecognitionScreen({ navigation }) {
       console.log('[MusicRecognitionScreen] ⚠️ If multiple songs are playing, recognition may be inaccurate');
       console.log('[MusicRecognitionScreen] Step 1: Checking microphone permission...');
       
+      const runId = ++runIdRef.current;
+
       // 인식 시작 시 플래그 활성화
       shouldContinueRecognitionRef.current = true;
       
@@ -743,7 +757,7 @@ export default function MusicRecognitionScreen({ navigation }) {
             
             if (!initResult) {
               console.error('[MusicRecognitionScreen] ❌ ACRCloud initialization failed');
-              Alert.alert(t.error, 'ACRCloud 초기화에 실패했습니다. 앱을 재시작해주세요.');
+              Alert.alert(t.error, t.recognizerInitFailed);
               setIsRecognizing(false);
               return;
             }
@@ -751,7 +765,7 @@ export default function MusicRecognitionScreen({ navigation }) {
             console.log('[MusicRecognitionScreen] ✅ ACRCloud initialized successfully');
           } catch (error) {
             console.error('[MusicRecognitionScreen] ❌ Error initializing ACRCloud:', error);
-            Alert.alert(t.error, `ACRCloud 초기화 실패: ${error.message}`);
+            Alert.alert(t.error, t.recognizerInitFailed);
             setIsRecognizing(false);
             return;
           }
@@ -796,6 +810,7 @@ export default function MusicRecognitionScreen({ navigation }) {
 
           let resolveShazamWait = null;
           const shazamWaitPromise = new Promise((r) => { resolveShazamWait = r; });
+          cancelShazamWaitRef.current = () => resolveShazamWait?.();
           const handleShazamResultWithResolve = (result) => {
             handleShazamResult(result);
             if (typeof resolveShazamWait === 'function') resolveShazamWait();
@@ -818,6 +833,12 @@ export default function MusicRecognitionScreen({ navigation }) {
         }
       } else {
         console.log('[MusicRecognitionScreen] Shazam not available, using ACRCloud directly');
+      }
+
+      // 그 사이 사용자가 중지를 눌렀으면 두 번째 방식으로 넘어가지 않는다
+      if (runId !== runIdRef.current) {
+        console.log('[MusicRecognitionScreen] 🛑 Stopped by user, not falling back');
+        return;
       }
 
       // 이전 결과 초기화 (새 인식을 위해 - 샤잠처럼 매번 새로 시작)
@@ -896,8 +917,8 @@ export default function MusicRecognitionScreen({ navigation }) {
           stopRecognition();
           
           // 결과가 없으면 화면에 에러 메시지 표시 및 알림 발송
-          if (!recognitionResult) {
-            const errorMessage = t.musicRecognitionFailed || '음악을 인식하지 못했습니다.\n\n- 음악이 재생 중인지 확인하세요\n- 마이크가 음악 소리를 들을 수 있는지 확인하세요\n- 주변이 너무 시끄럽지 않은지 확인하세요';
+          if (!recognitionResultRef.current) {
+            const errorMessage = texts().musicRecognitionFailed;
             setRecognitionError(errorMessage);
             sendRecognitionFailedNotification(errorMessage);
           }
@@ -932,6 +953,9 @@ export default function MusicRecognitionScreen({ navigation }) {
       
       // 인식 계속 플래그 비활성화
       shouldContinueRecognitionRef.current = false;
+      runIdRef.current += 1;
+      cancelShazamWaitRef.current?.();
+      cancelShazamWaitRef.current = null;
       
       // Foreground Service 중지 (Android)
       if (Platform.OS === 'android') {
@@ -1080,6 +1104,26 @@ export default function MusicRecognitionScreen({ navigation }) {
     });
   };
 
+  // 찾은 노래를 지우고 처음 화면으로
+  const clearResult = () => {
+    setRecognitionResult(null);
+    setYoutubeResults([]);
+    setRecognitionError(null);
+  };
+
+  const findAgain = () => {
+    clearResult();
+    startRecognition();
+  };
+
+  const mainVideo = youtubeResults[0];
+  const showResult = !!recognitionResult && !isRecognizing;
+
+  // 화면이 바뀌면(처음·듣는 중·결과) 맨 위부터 보여준다
+  const scrollRef = useRef(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [showResult, isRecognizing]);
 
   // 렌더링 시 recognitionResult 확인 (디버깅용)
   if (recognitionResult) {
@@ -1088,111 +1132,56 @@ export default function MusicRecognitionScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#FF0000" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
-        {/* 헤더 - 검색 화면과 동일한 스타일 */}
-        <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.logoContainer}
-          onPress={() => {
-            navigation.navigate('MusicRecognition');
-          }}
-          activeOpacity={0.7}
-        >
-          <Image 
-            source={require('../../assets/icon.png')} 
-            style={styles.logoImage}
-            resizeMode="cover"
-          />
-        </TouchableOpacity>
-        <View style={styles.headerTitleContainer}>
-          <HeaderTitle title={t.appTitle} />
-        </View>
-        <TouchableOpacity
-          style={styles.headerSettingsButton}
-          onPress={() => navigation.getParent()?.navigate('Settings')}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="settings-outline" size={24} color="#fff" />
-        </TouchableOpacity>
-        <LanguageSelector />
-        </View>
-      </SafeAreaView>
+    <Screen>
+      {showResult ? (
+        <AppHeader title={(t.musicRecognitionRecognizedSong || '').replace(/^🎵\s*/, '')} onBack={clearResult}>
+          <TouchableOpacity style={styles.againButton} onPress={findAgain} disabled={loadingYoutube} accessibilityRole="button">
+            <Text style={styles.againText}>{t.findAgain}</Text>
+          </TouchableOpacity>
+        </AppHeader>
+      ) : (
+        <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')}>
+          <IconButton icon="settings-outline" size={23} label={t.settingsTitle} onPress={() => navigation.navigate('Settings')} />
+        </AppHeader>
+      )}
 
-      {/* 메인 컨텐츠 */}
-      <ScrollView 
-        style={styles.content}
-        contentContainerStyle={styles.contentContainer}
-        showsVerticalScrollIndicator={true}
-      >
-        {/* 인식 영역 - 샤잠 스타일 파란 그라데이션 + 동심원 */}
-        <View style={styles.recognitionArea}>
-          <LinearGradient
-            colors={['#0055A4', '#007AFF', '#0047AB']}
-            style={styles.recognitionGradient}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-          >
-            {/* 동심원 펄스 (인식 중일 때만) */}
-            {circleAnims.map(({ scale, opacity }, i) => (
-              <Animated.View
-                key={i}
-                style={[
-                  styles.pulseCircle,
-                  {
-                    transform: [{ scale }],
-                    opacity,
-                  },
-                ]}
-              />
-            ))}
-            {/* 중앙 버튼 */}
-            <TouchableOpacity
-              style={styles.recognitionButton}
-              onPress={isRecognizing ? stopRecognition : startRecognition}
-              disabled={loadingYoutube}
-              activeOpacity={0.9}
-            >
-              <Animated.View
-                style={[
-                  styles.recognitionButtonInner,
-                  { transform: [{ scale: pulseAnim }] },
-                ]}
-              >
-                <View style={styles.recognitionIconCircle}>
-                  <Ionicons
-                    name={isRecognizing ? 'stop' : 'mic'}
-                    size={56}
-                    color="#fff"
-                  />
-                </View>
-              </Animated.View>
-            </TouchableOpacity>
-          </LinearGradient>
-
-          <Text style={styles.recognitionText}>
-            {isRecognizing
-              ? t.musicRecognitionListening
-              : t.musicRecognitionTapToStart}
-          </Text>
-
-          {isRecognizing && (
-            <View style={styles.recognitionHints}>
-              <Text style={styles.recognitionHint}>
-                {t.musicRecognitionListeningHint}
-              </Text>
-              <Text style={styles.recognitionHint}>
-                {t.musicRecognitionVolumeCheck}
-              </Text>
+      <ScrollView ref={scrollRef} style={styles.content} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={true}>
+        {/* 큰 원: 누르면 듣기 시작, 듣는 중에 누르면 중지 */}
+        {!showResult && (
+          <View style={styles.recognitionArea}>
+            <View style={styles.ringRow}>
+              <SoundBars />
+              <View style={styles.ringBox}>
+                {circleAnims.map(({ scale, opacity }, i) => (
+                  <Animated.View key={i} pointerEvents="none" style={[styles.pulseCircle, { transform: [{ scale }], opacity }]} />
+                ))}
+                <TouchableOpacity
+                  onPress={isRecognizing ? stopRecognition : startRecognition}
+                  disabled={loadingYoutube}
+                  activeOpacity={0.9}
+                  accessibilityRole="button"
+                  accessibilityLabel={isRecognizing ? t.stopListening : t.findSongTitle}
+                >
+                  <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                    <GlowRing size={RING}>
+                      {isRecognizing ? (
+                        <Text style={styles.seconds}>{listenSeconds}</Text>
+                      ) : (
+                        <Ionicons name="mic-outline" size={82} color="#fff" />
+                      )}
+                    </GlowRing>
+                  </Animated.View>
+                </TouchableOpacity>
+              </View>
+              <SoundBars flip />
             </View>
-          )}
 
-          {!isRecognizing && (
-            <View style={styles.recognitionHints}>
-              <Text style={styles.recognitionHint}>
-                {t.musicRecognitionInstructions}
-              </Text>
+            <Text style={styles.recognitionText}>{isRecognizing ? t.musicRecognitionListening : t.findSongTitle}</Text>
+            <Text style={styles.recognitionHint}>{isRecognizing ? t.musicRecognitionListeningHint : t.findSongHint}</Text>
+
+            {isRecognizing ? (
+              <PillButton title={t.stopListening} onPress={stopRecognition} style={styles.stopButton} />
+            ) : (
               <TouchableOpacity
                 style={styles.permissionButton}
                 onPress={async () => {
@@ -1216,516 +1205,166 @@ export default function MusicRecognitionScreen({ navigation }) {
                 }}
               >
                 <Text style={styles.permissionButtonText}>
-                  {t.musicRecognitionCheckPermission}
+                  {(t.musicRecognitionCheckPermission || '').replace(/^🔍\s*/, '')}
                 </Text>
               </TouchableOpacity>
-            </View>
-          )}
-        </View>
-
-        {/* 인식 결과 - 인식된 곡 (문구는 카드 밖 위 → 카드: 썸네일 → 제목/아티스트/앨범, 글 복사 가능) */}
-        {recognitionResult && (
-          <View style={styles.resultArea}>
-            <Text style={styles.recognitionResultLabel}>{t.musicRecognitionRecognizedSong}</Text>
-            <View style={styles.recognitionResultCard}>
-              {youtubeResults.length > 0 && youtubeResults[0].thumbnail ? (
-                <Image
-                  source={{ uri: youtubeResults[0].thumbnail }}
-                  style={styles.recognitionThumbnail}
-                  resizeMode="cover"
-                />
-              ) : (
-                <View style={styles.recognitionThumbnailPlaceholder}>
-                  <Ionicons name="musical-notes" size={64} color="#ccc" />
-                </View>
-              )}
-              <View style={styles.recognitionResultContent}>
-                <Text style={styles.recognitionResultTitle} selectable>
-                  {recognitionResult.title || t.musicRecognitionNoTitle}
-                </Text>
-                <Text style={styles.recognitionResultArtist} selectable>
-                  {recognitionResult.artist || t.musicRecognitionNoArtist}
-                </Text>
-                {recognitionResult.album ? (
-                  <Text style={styles.recognitionResultAlbum} selectable>
-                    {recognitionResult.album}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {/* 인식된 곡 아래 쿠팡 광고 */}
-            <AdBanner style={{ marginTop: 16 }} />
+            )}
           </View>
         )}
 
-        {/* YouTube 검색 결과 - 샤잠처럼 자동으로 표시 */}
+        {/* 찾은 노래 (글 복사 가능) */}
+        {showResult && (
+          <View style={styles.resultArea}>
+            {mainVideo?.thumbnail ? (
+              <View style={styles.cover}>
+                <Image source={{ uri: mainVideo.thumbnail }} style={styles.coverImage} resizeMode="cover" />
+              </View>
+            ) : (
+              <View style={[styles.cover, styles.coverEmpty]}>
+                <Ionicons name="musical-notes" size={64} color={C.accent} />
+              </View>
+            )}
+            <Text style={styles.songTitle} selectable>
+              {recognitionResult.title || t.musicRecognitionNoTitle}
+            </Text>
+            <Text style={styles.songArtist} selectable>
+              {recognitionResult.artist || t.musicRecognitionNoArtist}
+            </Text>
+            {recognitionResult.album ? (
+              <Text style={styles.songAlbum} selectable>
+                {recognitionResult.album}
+              </Text>
+            ) : null}
+
+            {mainVideo && (
+              <View style={styles.actions}>
+                <PillButton primary icon="play" title={t.play} style={styles.flex1} onPress={() => handleOpenVideo(mainVideo)} />
+                <PillButton icon="open-outline" title={t.viewDetails || '자세히'} style={styles.flex1} onPress={() => handleViewDetails(mainVideo)} />
+                <IconButton
+                  icon={favorites.has(mainVideo.id) ? 'star' : 'star-outline'}
+                  size={22}
+                  color={favorites.has(mainVideo.id) ? C.accent : C.text}
+                  label={t.addToFavorites || '찜하기'}
+                  style={styles.starButton}
+                  onPress={() => handleAddFavorite(mainVideo)}
+                />
+              </View>
+            )}
+            {/* 인식된 곡 아래 네이티브 광고 */}
+            <AdBanner style={{ marginTop: 16, paddingHorizontal: 0 }} />
+          </View>
+        )}
+
         {loadingYoutube && (
           <View style={styles.loadingArea}>
-            <ActivityIndicator size="large" color="#FF0000" />
+            <ActivityIndicator size="large" color={C.accent} />
             <Text style={styles.loadingText}>{t.musicRecognitionSearchingYouTube}</Text>
           </View>
         )}
 
-        {youtubeResults.length > 0 && (
-          <View style={styles.youtubeResultsArea}>
-            <Text style={styles.youtubeResultsTitle}>
-              {t.musicRecognitionSelectVideo}
-            </Text>
-            {youtubeResults.map((item, index) => (
+        {showResult && youtubeResults.length > 1 && (
+          <View style={styles.others}>
+            <Text style={styles.othersTitle}>{t.otherVideos}</Text>
+            {youtubeResults.slice(1).map((item, index) => (
               <React.Fragment key={item.id}>
-                <TouchableOpacity
-                  style={styles.youtubeResultCard}
-                  onPress={() => handleOpenVideo(item)}
-                  activeOpacity={0.8}
-                >
+                <TouchableOpacity style={styles.row} onPress={() => handleViewDetails(item)} activeOpacity={0.7}>
                   {item.thumbnail ? (
-                    <Image 
-                      source={{ uri: item.thumbnail }} 
-                      style={styles.youtubeThumbnail}
-                      resizeMode="cover"
-                    />
+                    <Image source={{ uri: item.thumbnail }} style={styles.thumb} resizeMode="cover" />
                   ) : (
-                    <View style={styles.youtubeThumbnailPlaceholder}>
-                      <Ionicons name="videocam" size={48} color="#999" />
-                    </View>
+                    <View style={styles.thumb} />
                   )}
-                  <View style={styles.youtubeResultContent}>
-                    <Text style={styles.youtubeResultTitleText} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.youtubeResultChannel} numberOfLines={1}>
-                      {item.author}
-                    </Text>
-                    <View style={styles.youtubeResultActions}>
-                      <TouchableOpacity 
-                        style={styles.favoriteButton}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleAddFavorite(item);
-                        }}
-                      >
-                        <Ionicons 
-                          name={favorites.has(item.id) ? "star" : "star-outline"} 
-                          size={18} 
-                          color={favorites.has(item.id) ? "#FFD700" : "#999"} 
-                        />
-                        <Text style={styles.favoriteButtonText}>{t.addToFavorites || '찜하기'}</Text>
-                      </TouchableOpacity>
-                      
-                      <TouchableOpacity 
-                        style={styles.playButton}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleOpenVideo(item);
-                        }}
-                      >
-                        <Ionicons name="play-circle" size={18} color="#fff" />
-                        <Text style={styles.playButtonText}>{t.play}</Text>
-                      </TouchableOpacity>
-                      
-                      <TouchableOpacity
-                        style={styles.downloadButton}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          handleDownload(item, true);
-                        }}
-                      >
-                        <Ionicons name="download-outline" size={18} color="#fff" />
-                        <Text style={styles.downloadButtonText}>{t.saveButton || '다운로드'}</Text>
-                      </TouchableOpacity>
-                    </View>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
+                    <Text style={styles.rowAuthor} numberOfLines={1}>{item.author}</Text>
                   </View>
+                  <IconButton icon="play" size={20} color={C.accent} label={t.play} onPress={() => handleOpenVideo(item)} />
+                  <IconButton
+                    icon={favorites.has(item.id) ? 'star' : 'star-outline'}
+                    size={21}
+                    color={favorites.has(item.id) ? C.accent : C.sub}
+                    label={t.addToFavorites || '찜하기'}
+                    onPress={() => handleAddFavorite(item)}
+                  />
                 </TouchableOpacity>
                 {/* 3개마다 쿠팡 광고 삽입 */}
                 {(index + 1) % 3 === 0 && (
-                  <AdBanner style={{ marginTop: 16, marginBottom: 16 }} />
+                  <AdBanner style={{ marginTop: 12, marginBottom: 12, paddingHorizontal: 0 }} />
                 )}
               </React.Fragment>
             ))}
           </View>
         )}
-        
-        {/* 인식 결과가 있지만 YouTube 결과가 없을 때 */}
-        {recognitionResult && !loadingYoutube && youtubeResults.length === 0 && (
+
+        {/* 노래는 찾았지만 영상이 없을 때 */}
+        {showResult && !loadingYoutube && youtubeResults.length === 0 && (
           <View style={styles.loadingArea}>
             <Text style={styles.loadingText}>
               {t.musicRecognitionNoYouTubeResults}
             </Text>
           </View>
         )}
-        
+
         {/* 인식 실패 메시지 표시 (Alert 대신 화면에 표시) */}
         {recognitionError && (
           <View style={styles.errorArea}>
             <View style={styles.errorCard}>
-              <Ionicons name="alert-circle" size={24} color="#FF6B6B" style={styles.errorIcon} />
+              <Ionicons name="alert-circle" size={24} color={C.danger} style={styles.errorIcon} />
               <View style={styles.errorContent}>
                 <Text style={styles.errorTitle}>{t.notice || '알림'}</Text>
                 <Text style={styles.errorMessage}>{recognitionError}</Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={styles.errorCloseButton}
-              onPress={() => {
-                setRecognitionError(null);
-                // 다음 인식을 위해 상태 초기화
-                setRecognitionResult(null);
-                setYoutubeResults([]);
-              }}
-            >
-              <Text style={styles.errorCloseButtonText}>{t.ok || '확인'}</Text>
-            </TouchableOpacity>
+            <PillButton small title={t.ok || '확인'} style={styles.errorCloseButton} onPress={clearResult} />
           </View>
         )}
+
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
+
+const RING = 248; // 큰 원 지름
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  safeArea: {
-    backgroundColor: '#FF0000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FF0000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#cc0000',
-  },
-  logoContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginRight: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 44,
-    height: 44,
-    resizeMode: 'cover',
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerSettingsButton: {
-    marginRight: 8,
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  content: {
-    flex: 1,
-  },
-  contentContainer: {
-    padding: 20,
-  },
-  recognitionArea: {
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 40,
-  },
-  recognitionGradient: {
-    width: '100%',
-    minHeight: 320,
-    borderRadius: 24,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  pulseCircle: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
-    backgroundColor: 'transparent',
-  },
-  recognitionButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 8,
-  },
-  recognitionButtonInner: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  recognitionIconCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
-  },
-  recognitionText: {
-    marginTop: 24,
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    textAlign: 'center',
-  },
-  recognitionHints: {
-    marginTop: 12,
-    alignItems: 'center',
-  },
-  recognitionHint: {
-    marginTop: 4,
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  permissionButton: {
-    marginTop: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    alignSelf: 'center',
-  },
-  permissionButtonText: {
-    fontSize: 12,
-    color: '#666',
-    fontWeight: '400',
-    textDecorationLine: 'underline',
-  },
-  resultArea: {
-    marginTop: 20,
-    marginBottom: 20,
-  },
-  resultTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  // 인식된 곡 카드 (썸네일 + 내용, 원래 디자인)
-  recognitionResultCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  recognitionThumbnail: {
-    width: '100%',
-    height: 200,
-    backgroundColor: '#ddd',
-  },
-  recognitionThumbnailPlaceholder: {
-    width: '100%',
-    height: 200,
-    backgroundColor: '#f5f5f5',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  recognitionResultContent: {
-    padding: 16,
-  },
-  recognitionResultLabel: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  recognitionResultTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#333',
-    marginBottom: 8,
-  },
-  recognitionResultArtist: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 4,
-  },
-  recognitionResultAlbum: {
-    fontSize: 14,
-    color: '#999',
-  },
-  loadingArea: {
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#666',
-  },
-  youtubeResultsArea: {
-    marginTop: 20,
-  },
-  youtubeResultsTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  // YouTube 검색 결과 카드 (검색 화면과 비슷한 스타일)
-  youtubeResultCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  youtubeThumbnail: {
-    width: '100%',
-    height: 200,
-    backgroundColor: '#ddd',
-  },
-  youtubeThumbnailPlaceholder: {
-    width: '100%',
-    height: 200,
-    backgroundColor: '#f5f5f5',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  youtubeResultContent: {
-    padding: 16,
-  },
-  youtubeResultTitleText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
-    lineHeight: 22,
-  },
-  youtubeResultChannel: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 12,
-  },
-  youtubeResultActions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  favoriteButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFE5E5',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  favoriteButtonText: {
-    color: '#333',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  playButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2196F3',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  playButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  downloadButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FF0000',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 6,
-  },
-  downloadButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  errorArea: {
-    marginTop: 20,
-    marginBottom: 20,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  errorCard: {
-    backgroundColor: '#FFF5F5',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#FFE0E0',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    width: '100%',
-    marginBottom: 12,
-  },
-  errorIcon: {
-    marginRight: 12,
-    marginTop: 2,
-  },
-  errorContent: {
-    flex: 1,
-  },
-  errorTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FF6B6B',
-    marginBottom: 8,
-  },
-  errorMessage: {
-    fontSize: 14,
-    color: '#666',
-    lineHeight: 20,
-  },
-  errorCloseButton: {
-    backgroundColor: '#FF6B6B',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-    minWidth: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  errorCloseButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  flex1: { flex: 1 },
+  content: { flex: 1 },
+  contentContainer: { paddingHorizontal: 20, paddingBottom: 24 },
+  againButton: { height: 44, paddingHorizontal: 10, justifyContent: 'center' },
+  againText: { fontSize: 14, fontWeight: '600', color: C.accent },
+  recognitionArea: { alignItems: 'center', paddingTop: 36 },
+  ringRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  ringBox: { width: RING, height: RING, marginHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  pulseCircle: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2, borderColor: C.accent },
+  seconds: { fontSize: 76, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
+  recognitionText: { marginTop: 40, fontSize: 24, fontWeight: '700', color: C.text, textAlign: 'center' },
+  recognitionHint: { marginTop: 6, fontSize: 15, lineHeight: 22, color: C.sub, textAlign: 'center' },
+  permissionButton: { height: 44, marginTop: 16, paddingHorizontal: 18, justifyContent: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 22, backgroundColor: C.card },
+  permissionButtonText: { fontSize: 14, fontWeight: '600', color: C.accent },
+  stopButton: { alignSelf: 'stretch', marginTop: 28 },
+  resultArea: { alignItems: 'center', paddingTop: 18 },
+  cover: { width: 188, height: 188, borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.cardAlt, overflow: 'hidden' },
+  coverImage: { position: 'absolute', left: '-17%', top: '-17%', width: '134%', height: '134%' }, // 유튜브 그림 위아래 검은 띠를 잘라낸다
+  coverEmpty: { alignItems: 'center', justifyContent: 'center' },
+  songTitle: { marginTop: 18, fontSize: 25, lineHeight: 32, fontWeight: '700', color: C.text, textAlign: 'center' },
+  songArtist: { marginTop: 4, fontSize: 16, color: C.text, textAlign: 'center' },
+  songAlbum: { marginTop: 3, fontSize: 14, color: C.sub, textAlign: 'center' },
+  actions: { flexDirection: 'row', alignSelf: 'stretch', gap: 8, marginTop: 20 },
+  starButton: { width: 52, height: 52, borderWidth: 1, borderColor: C.line, borderRadius: 26, backgroundColor: C.card },
+  loadingArea: { alignItems: 'center', marginTop: 24 },
+  loadingText: { marginTop: 12, fontSize: 14, color: C.sub, textAlign: 'center' },
+  others: { marginTop: 24, marginHorizontal: -20 },
+  othersTitle: { marginHorizontal: 20, marginBottom: 6, fontSize: 17, fontWeight: '700', color: C.text },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 76, paddingLeft: 20, paddingRight: 8 },
+  thumb: { width: 92, height: 58, borderRadius: 12, backgroundColor: C.cardAlt },
+  rowText: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: C.text },
+  rowAuthor: { fontSize: 13, color: C.sub, marginTop: 2 },
+  errorArea: { marginTop: 24, alignItems: 'center' },
+  errorCard: { flexDirection: 'row', alignItems: 'flex-start', width: '100%', padding: 16, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.card },
+  errorIcon: { marginRight: 12 },
+  errorContent: { flex: 1 },
+  errorTitle: { fontSize: 16, fontWeight: '700', color: C.danger, marginBottom: 6 },
+  errorMessage: { fontSize: 14, lineHeight: 21, color: C.text },
+  errorCloseButton: { minWidth: 120, marginTop: 12 },
 });

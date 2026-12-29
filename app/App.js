@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Platform, Linking, NativeEventEmitter, NativeModules, AppState, Alert, PermissionsAndroid } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import { texts, getTextLanguage } from './src/locales/current';
 import AppNavigator from './src/navigation/AppNavigator';
 import { initDatabase } from './src/services/database';
 import { LanguageProvider } from './src/contexts/LanguageContext';
@@ -122,11 +123,11 @@ export default function App() {
             console.log('[App] ⚠️ Update required! Current:', currentVersion, 'Min:', versionInfo.minVersion);
             
             Alert.alert(
-              '업데이트 필요',
-              versionInfo.message || '새로운 버전이 있습니다. 업데이트가 필요합니다.',
+              texts().updateTitle,
+              (getTextLanguage() === 'ko' && versionInfo.message) || texts().updateMessage,
               [
                 {
-                  text: '업데이트',
+                  text: texts().updateButton,
                   onPress: () => {
                     const updateUrl = versionInfo.updateUrl || Constants.expoConfig?.extra?.redirectUrl;
                     if (updateUrl) Linking.openURL(updateUrl).catch(err => {

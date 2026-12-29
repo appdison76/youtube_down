@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,9 +9,15 @@ import DownloadsScreen from '../screens/DownloadsScreen';
 import VideoSearchScreen from '../screens/VideoSearchScreen';
 import MusicRecognitionScreen from '../screens/MusicRecognitionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
+
+const navTheme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, primary: C.accent, background: C.bg, card: C.bar, text: C.text, border: C.line },
+};
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -58,8 +64,10 @@ function MainTabs() {
           return <Ionicons name={iconName} size={size} color={color} />;
         },
         tabBarLabel: getTabTitle(route.name),
-        tabBarActiveTintColor: '#FF0000',
-        tabBarInactiveTintColor: '#999',
+        tabBarActiveTintColor: C.accent,
+        tabBarInactiveTintColor: C.sub,
+        tabBarStyle: { backgroundColor: C.bar, borderTopColor: C.line },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         headerShown: false, // 커스텀 헤더 사용
       })}
     >
@@ -176,6 +184,7 @@ export default function AppNavigator({ initialUrl }) {
   return (
     <NavigationContainer
       ref={navigationRef}
+      theme={navTheme}
       onReady={() => setIsReady(true)}
     >
       <Stack.Navigator

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLanguage } from '../contexts/LanguageContext';
+import { translations } from '../locales/translations';
+import { C } from '../theme';
 
 const languages = [
   { code: 'ko', name: '한국어', flag: '🇰🇷' },
@@ -14,7 +16,7 @@ export default function LanguageSelector() {
   const { currentLanguage, changeLanguage } = useLanguage();
   const [modalVisible, setModalVisible] = useState(false);
 
-  const currentLang = languages.find(lang => lang.code === currentLanguage) || languages[0];
+  const t = translations[currentLanguage] || translations.ko || {};
 
   return (
     <>
@@ -22,8 +24,10 @@ export default function LanguageSelector() {
         style={styles.selector}
         onPress={() => setModalVisible(true)}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={t.selectLanguage}
       >
-        <Text style={styles.flag}>{currentLang.flag}</Text>
+        <Ionicons name="globe-outline" size={24} color={C.text} />
       </TouchableOpacity>
 
       <Modal
@@ -39,12 +43,12 @@ export default function LanguageSelector() {
         >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>언어 선택</Text>
+              <Text style={styles.modalTitle}>{t.selectLanguage}</Text>
               <TouchableOpacity
                 onPress={() => setModalVisible(false)}
                 style={styles.closeButton}
               >
-                <Ionicons name="close" size={24} color="#666" />
+                <Ionicons name="close" size={24} color={C.sub} />
               </TouchableOpacity>
             </View>
             {languages.map((lang) => (
@@ -69,7 +73,7 @@ export default function LanguageSelector() {
                   {lang.name}
                 </Text>
                 {currentLanguage === lang.code && (
-                  <Ionicons name="checkmark" size={20} color="#FF0000" />
+                  <Ionicons name="checkmark" size={20} color={C.accent} />
                 )}
               </TouchableOpacity>
             ))}
@@ -82,12 +86,10 @@ export default function LanguageSelector() {
 
 const styles = StyleSheet.create({
   selector: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  flag: {
-    fontSize: 20,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalOverlay: {
     flex: 1,
@@ -96,7 +98,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: C.cardAlt,
     borderRadius: 16,
     padding: 20,
     width: '80%',
@@ -122,7 +124,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: C.text,
   },
   closeButton: {
     padding: 4,
@@ -134,12 +136,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 8,
     marginBottom: 8,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.card,
   },
   languageItemActive: {
-    backgroundColor: '#ffebee',
+    backgroundColor: C.selected,
     borderWidth: 1,
-    borderColor: '#FF0000',
+    borderColor: C.accent,
   },
   flagText: {
     fontSize: 24,
@@ -148,11 +150,11 @@ const styles = StyleSheet.create({
   languageName: {
     flex: 1,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   languageNameActive: {
     fontWeight: '600',
-    color: '#FF0000',
+    color: C.accent,
   },
 });
 

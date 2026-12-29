@@ -9,13 +9,11 @@ import {
   ActivityIndicator,
   Image,
   Platform,
-  StatusBar,
   Linking,
   Alert,
   InteractionManager,
   AppState,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,9 +21,10 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from 'expo-av';
 import AdBanner from '../components/AdBanner';
-import HeaderTitle from '../components/HeaderTitle';
+import FileActions from '../components/FileActions';
+import { C } from '../theme';
+import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import MiniPlayer from '../components/MiniPlayer';
-import LanguageSelector from '../components/LanguageSelector';
 import PinManagerModal from '../components/PinManagerModal';
 import PinSelectorModal from '../components/PinSelectorModal';
 import { getDownloadedFiles, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
@@ -1128,7 +1127,7 @@ export default function DownloadsScreen({ navigation }) {
       loadDownloadedFiles();
     } catch (error) {
       console.error('[DownloadsScreen] Error resaving file:', error);
-      Alert.alert(t.error, error.message || t.saveFileError);
+      Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
     }
   };
 
@@ -1270,7 +1269,7 @@ export default function DownloadsScreen({ navigation }) {
               }
             } catch (error) {
               console.error('[DownloadsScreen] Error deleting file:', error);
-              Alert.alert(t.error, error.message || t.deleteFileError);
+              Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.deleteFileError);
             }
           }
         }
@@ -1346,7 +1345,7 @@ export default function DownloadsScreen({ navigation }) {
   const renderFileItem = ({ item }) => {
     // 광고 아이템인 경우
     if (item.type === 'ad') {
-      return <AdBanner style={{ marginVertical: 10 }} />;
+      return <AdBanner style={{ marginVertical: 4, marginBottom: 14, paddingHorizontal: 0 }} />;
     }
     
     const fileSizeMB = (item.size / (1024 * 1024)).toFixed(2);
@@ -1355,191 +1354,93 @@ export default function DownloadsScreen({ navigation }) {
     const cachePath = item.videoId ? thumbnailCachePaths[item.videoId] : null;
     const cacheUri = cachePath ? `file://${cachePath}` : null;
     
+    const hasPlaylist = !!(item.playlist_ids && item.playlist_ids.length > 0);
+
     return (
-      <TouchableOpacity 
-        style={styles.fileItem}
-        onPress={() => handleFileItemPress(item)}
-        activeOpacity={0.8}
-      >
-        {item.playlist_names && item.playlist_names.length > 0 && (
-          <View style={styles.playlistBadgesContainer}>
-            {item.playlist_names.map((playlistName, idx) => (
-              <View key={idx} style={styles.playlistBadge}>
-                <Ionicons name="list" size={12} color="#4CAF50" />
-                <Text style={styles.playlistBadgeText}>{playlistName}</Text>
-              </View>
-            ))}
-          </View>
-        )}
+      <TouchableOpacity style={styles.fileItem} onPress={() => handleFileItemPress(item)} activeOpacity={0.8}>
         <View style={styles.fileInfo}>
-          <View style={styles.fileThumbnailContainer}>
-            {(item.thumbnailUrl || cacheUri) ? (
-              <ThumbnailImage
-                sourceUri={item.thumbnailUrl}
-                cacheUri={cacheUri}
-                style={styles.fileThumbnail}
-              />
-            ) : (
-              <View style={[styles.fileThumbnail, styles.fileThumbnailPlaceholder]}>
-                <Ionicons 
-                  name={item.isVideo ? "videocam" : "musical-notes"} 
-                  size={24} 
-                  color={item.isVideo ? "#FF0000" : "#4CAF50"} 
-                />
-              </View>
-            )}
-            {/* ✅ 썸네일 위에 아이콘 오버레이 */}
-            {(item.thumbnailUrl || cacheUri) && (
-              <View style={styles.fileThumbnailIcon}>
-                <Ionicons 
-                  name={item.isVideo ? "videocam" : "musical-notes"} 
-                  size={14} 
-                  color={item.isVideo ? "#FF0000" : "#4CAF50"} 
-                />
-              </View>
-            )}
-          </View>
+          {(item.thumbnailUrl || cacheUri) ? (
+            <ThumbnailImage sourceUri={item.thumbnailUrl} cacheUri={cacheUri} style={styles.thumb} />
+          ) : (
+            <View style={[styles.thumb, styles.center]}>
+              <Ionicons name={item.isVideo ? 'videocam' : 'musical-notes'} size={24} color={C.accent} />
+            </View>
+          )}
           <View style={styles.fileDetails}>
-            <Text style={styles.fileName} numberOfLines={2}>
-              {item.title}
-            </Text>
-            <Text style={styles.fileSize}>
-              {fileSizeMB} MB • {item.isVideo ? t.video : t.music}
-            </Text>
+            <Text style={styles.fileName} numberOfLines={2}>{item.title}</Text>
+            <View style={styles.fileMeta}>
+              <Ionicons name={item.isVideo ? 'videocam' : 'musical-notes'} size={13} color={C.accent} />
+              <Text style={styles.fileSize}>{item.isVideo ? t.video : t.music} · {fileSizeMB} MB</Text>
+            </View>
           </View>
-        </View>
-        <View style={styles.fileActions}>
-          <TouchableOpacity
-            style={styles.playlistIconButton}
-            onPress={(e) => {
-              e.stopPropagation();
+          <IconButton
+            icon={hasPlaylist ? 'list' : 'list-outline'}
+            size={21}
+            color={hasPlaylist ? C.accent : C.sub}
+            label={t.playlistSelect}
+            onPress={() => {
               setSelectedFileForPlaylist(item);
               setSelectedPlaylistIds(item.playlist_ids || []);
               setShowPlaylistSelector(true);
             }}
-          >
-            <Ionicons 
-              name={(item.playlist_ids && item.playlist_ids.length > 0) ? "list" : "list-outline"} 
-              size={20} 
-              color={(item.playlist_ids && item.playlist_ids.length > 0) ? "#4CAF50" : "#999"} 
-            />
-          </TouchableOpacity>
-          <View style={styles.actionButtonsGroup}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={(e) => {
-                e.stopPropagation();
-                handlePlayFile(item);
-              }}
-            >
-              <Ionicons name="play" size={24} color={item.isVideo ? "#FF0000" : "#4CAF50"} />
-              <Text style={styles.actionButtonText}>{t.play}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={(e) => {
-                e.stopPropagation();
-                shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId);
-              }}
-            >
-              <Ionicons name="share" size={24} color="#2196F3" />
-              <Text style={styles.actionButtonText}>{t.share}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={(e) => {
-                e.stopPropagation();
-                handleResaveFile(item);
-              }}
-            >
-              <Ionicons name="save" size={24} color="#FF9800" />
-              <Text style={styles.actionButtonText}>{t.resave}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.deleteButton]}
-              onPress={(e) => {
-                e.stopPropagation();
-                handleDeleteFile(item);
-              }}
-            >
-              <Ionicons name="trash" size={24} color="#f44336" />
-              <Text style={[styles.actionButtonText, styles.deleteButtonText]}>{t.delete}</Text>
-            </TouchableOpacity>
-          </View>
+          />
         </View>
+        {item.playlist_names && item.playlist_names.length > 0 ? (
+          <View style={styles.badges}>
+            {item.playlist_names.map((playlistName, idx) => (
+              <View key={idx} style={styles.badge}>
+                <Ionicons name="list" size={12} color={C.accent} />
+                <Text style={styles.badgeText} numberOfLines={1}>{playlistName}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <FileActions
+          t={t}
+          onPlay={() => handlePlayFile(item)}
+          onShare={() => shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId)}
+          onResave={() => handleResaveFile(item)}
+          onDelete={() => handleDeleteFile(item)}
+        />
       </TouchableOpacity>
     );
   };
 
+  const musicCount = filteredFiles.filter(f => !f.isVideo).length;
+  const isPlayingHere = isPlaying && playingPlaylistFilter === playlistFilter;
+  const playlistPrefix = playlistFilter
+    ? `${playlists.find(p => p.playlist_id === playlistFilter)?.playlist_name || ''} `.trimStart()
+    : '';
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#FF0000" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
-        {/* 상단 헤더 */}
-        <View style={styles.header}>
-          <TouchableOpacity 
-            style={styles.logoContainer}
-            onPress={() => {
-              // 음악 찾기 화면으로 이동
-              navigation.navigate('MusicRecognition');
-            }}
-            activeOpacity={0.7}
-          >
-            <Image 
-              source={require('../../assets/icon.png')} 
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-          <View style={styles.headerTitleContainer}>
-            <HeaderTitle title={t.appTitle} />
-          </View>
-          <TouchableOpacity
-            style={styles.playlistButton}
-            onPress={() => setShowPlaylistManager(true)}
-          >
-            <Ionicons 
-              name="list" 
-              size={24} 
-              color="#fff" 
-            />
-          </TouchableOpacity>
-          <LanguageSelector />
-        </View>
-      </SafeAreaView>
+    <Screen>
+      <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')}>
+        <IconButton icon="list" label={t.playlistManagement} onPress={() => setShowPlaylistManager(true)} />
+      </AppHeader>
 
       {/* 검색 바 */}
       {!loading && (
         <View style={styles.searchSection}>
-          <View style={styles.searchContainer}>
-            <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
+          <View style={styles.field}>
+            <Ionicons name="search" size={20} color={C.sub} />
             <TextInput
-              style={styles.searchInput}
+              style={styles.fieldInput}
               placeholder={t.searchFilesPlaceholder}
-              placeholderTextColor="#999"
+              placeholderTextColor={C.sub}
               value={searchQuery}
               onChangeText={setSearchQuery}
               autoCapitalize="none"
               autoCorrect={false}
             />
             {searchQuery.length > 0 && (
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={() => setSearchQuery('')}
-              >
-                <Ionicons name="close-circle" size={20} color="#999" />
-              </TouchableOpacity>
+              <IconButton icon="close" size={20} color={C.sub} onPress={() => setSearchQuery('')} />
             )}
-            <TouchableOpacity
-              style={styles.filterToggleButton}
+            <IconButton
+              icon={showFilters ? 'options' : 'options-outline'}
+              size={20}
+              color={showFilters ? C.accent : C.sub}
               onPress={() => setShowFilters(!showFilters)}
-            >
-              <Ionicons 
-                name={showFilters ? "options" : "options-outline"} 
-                size={20} 
-                color="#666" 
-              />
-            </TouchableOpacity>
+            />
           </View>
         </View>
       )}
@@ -1557,17 +1458,17 @@ export default function DownloadsScreen({ navigation }) {
         if (playlistsWithFiles.length === 0) return null;
         
         return (
-          <View style={styles.filterSection}>
+          <View style={styles.chips}>
             <TouchableOpacity
               style={[
-                styles.playlistFilterButton,
-                playlistFilter === null && styles.filterButtonActive
+                styles.chip,
+                playlistFilter === null && styles.chipActive
               ]}
               onPress={() => setPlaylistFilter(null)}
             >
               <Text style={[
-                styles.filterButtonText,
-                playlistFilter === null && styles.filterButtonTextActive
+                styles.chipText,
+                playlistFilter === null && styles.chipTextActive
               ]}>
                 {t.all}
               </Text>
@@ -1576,21 +1477,21 @@ export default function DownloadsScreen({ navigation }) {
               <TouchableOpacity
                 key={playlist.playlist_id}
                 style={[
-                  styles.playlistFilterButton,
-                  playlistFilter === playlist.playlist_id && styles.filterButtonActive
+                  styles.chip,
+                  playlistFilter === playlist.playlist_id && styles.chipActive
                 ]}
                 onPress={() => setPlaylistFilter(playlist.playlist_id)}
               >
                 <Ionicons 
                   name="list" 
                   size={14} 
-                  color={playlistFilter === playlist.playlist_id ? '#fff' : '#666'} 
+                  color={playlistFilter === playlist.playlist_id ? '#fff' : C.sub} 
                   style={{ marginRight: 4 }}
                 />
                 <Text 
                   style={[
-                    styles.filterButtonText,
-                    playlistFilter === playlist.playlist_id && styles.filterButtonTextActive
+                    styles.chipText,
+                    playlistFilter === playlist.playlist_id && styles.chipTextActive
                   ]} 
                   numberOfLines={1}
                   ellipsizeMode="tail"
@@ -1605,57 +1506,57 @@ export default function DownloadsScreen({ navigation }) {
 
       {/* 파일 타입 필터 버튼 */}
       {showFilters && !loading && (
-        <View style={styles.filterSection}>
+        <View style={styles.chips}>
           <TouchableOpacity
             style={[
-              styles.filterButton,
-              fileTypeFilter === 'all' && styles.filterButtonActive
+              styles.chip,
+              fileTypeFilter === 'all' && styles.chipActive
             ]}
             onPress={() => setFileTypeFilter('all')}
           >
             <Text style={[
-              styles.filterButtonText,
-              fileTypeFilter === 'all' && styles.filterButtonTextActive
+              styles.chipText,
+              fileTypeFilter === 'all' && styles.chipTextActive
             ]}>
               {t.all}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.filterButton,
-              fileTypeFilter === 'video' && styles.filterButtonActive
+              styles.chip,
+              fileTypeFilter === 'video' && styles.chipActive
             ]}
             onPress={() => setFileTypeFilter('video')}
           >
             <Ionicons 
               name="videocam" 
               size={14} 
-              color={fileTypeFilter === 'video' ? '#fff' : '#666'} 
+              color={fileTypeFilter === 'video' ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.filterButtonText,
-              fileTypeFilter === 'video' && styles.filterButtonTextActive
+              styles.chipText,
+              fileTypeFilter === 'video' && styles.chipTextActive
             ]}>
               {t.video}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.filterButton,
-              fileTypeFilter === 'audio' && styles.filterButtonActive
+              styles.chip,
+              fileTypeFilter === 'audio' && styles.chipActive
             ]}
             onPress={() => setFileTypeFilter('audio')}
           >
             <Ionicons 
               name="musical-notes" 
               size={14} 
-              color={fileTypeFilter === 'audio' ? '#fff' : '#666'} 
+              color={fileTypeFilter === 'audio' ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.filterButtonText,
-              fileTypeFilter === 'audio' && styles.filterButtonTextActive
+              styles.chipText,
+              fileTypeFilter === 'audio' && styles.chipTextActive
             ]}>
               {t.music}
             </Text>
@@ -1665,11 +1566,11 @@ export default function DownloadsScreen({ navigation }) {
 
       {/* 정렬 버튼 */}
       {showFilters && !loading && (
-        <View style={styles.sortSection}>
+        <View style={styles.chips}>
           <TouchableOpacity
             style={[
-              styles.sortButton,
-              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.sortButtonActive
+              styles.chip,
+              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.chipActive
             ]}
             onPress={() => {
               if (sortBy === 'date-desc') {
@@ -1684,20 +1585,20 @@ export default function DownloadsScreen({ navigation }) {
             <Ionicons 
               name={sortBy === 'date-asc' ? 'arrow-up' : 'arrow-down'} 
               size={12} 
-              color={(sortBy === 'date-desc' || sortBy === 'date-asc') ? '#fff' : '#666'} 
+              color={(sortBy === 'date-desc' || sortBy === 'date-asc') ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.sortButtonText,
-              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.sortButtonTextActive
+              styles.chipText,
+              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.chipTextActive
             ]}>
               {sortBy === 'date-desc' ? t.newest : sortBy === 'date-asc' ? t.oldest : t.newest}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.sortButton,
-              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.sortButtonActive
+              styles.chip,
+              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.chipActive
             ]}
             onPress={() => {
               if (sortBy === 'title-asc') {
@@ -1712,12 +1613,12 @@ export default function DownloadsScreen({ navigation }) {
             <Ionicons 
               name={sortBy === 'title-desc' ? 'arrow-down' : 'arrow-up'} 
               size={12} 
-              color={(sortBy === 'title-asc' || sortBy === 'title-desc') ? '#fff' : '#666'} 
+              color={(sortBy === 'title-asc' || sortBy === 'title-desc') ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.sortButtonText,
-              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.sortButtonTextActive
+              styles.chipText,
+              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.chipTextActive
             ]}>
               {t.titleSort}
             </Text>
@@ -1725,105 +1626,23 @@ export default function DownloadsScreen({ navigation }) {
         </View>
       )}
 
-      {/* ✅ 음악 전체재생 버튼 (음악 필터일 때만 표시) */}
-      {fileTypeFilter === 'audio' && filteredFiles.filter(f => !f.isVideo).length > 0 && (
+      {/* ✅ 음악 전체재생 버튼 (영상만 볼 때는 숨김) */}
+      {fileTypeFilter !== 'video' && musicCount > 0 && (
         <View style={styles.playAllSection}>
-          <TouchableOpacity
-            style={styles.playAllButton}
+          <PillButton
+            primary
+            icon={isPlayingHere ? 'pause' : 'play'}
+            title={isPlayingHere
+              ? `${playlistPrefix}${t.playing} (${currentIndex + 1}/${playlist.length})`
+              : `${playlistPrefix}${t.playFromStart} (${musicCount}${t.songs})`}
             onPress={handlePlayAll}
-          >
-            {playlistFilter ? (
-              <View style={styles.playAllButtonInner}>
-                <Ionicons 
-                  name={isPlaying && playingPlaylistFilter === playlistFilter ? "pause-circle" : "play-circle"} 
-                  size={24} 
-                  color="#fff" 
-                  style={{ flexShrink: 0 }}
-                />
-                <Text style={styles.playAllButtonText}>
-                  {(() => {
-                    const selectedPlaylist = playlists.find(p => p.playlist_id === playlistFilter);
-                    const playlistPrefix = selectedPlaylist ? `${selectedPlaylist.playlist_name} ` : '';
-                    
-                    // 재생 중이고, 현재 필터가 재생 시작 시의 필터와 일치할 때만 "재생 중" 표시
-                    if (isPlaying && playingPlaylistFilter === playlistFilter) {
-                      return `${playlistPrefix}${t.playing} (${currentIndex + 1}/${playlist.length})`;
-                    } else {
-                      return `${playlistPrefix}${t.playFromStart} (${filteredFiles.filter(f => !f.isVideo).length}${t.songs})`;
-                    }
-                  })()}
-                </Text>
-              </View>
-            ) : (
-              <>
-                <Ionicons 
-                  name={isPlaying && playingPlaylistFilter === playlistFilter ? "pause-circle" : "play-circle"} 
-                  size={24} 
-                  color="#fff" 
-                />
-                <Text style={styles.playAllButtonText}>
-                  {isPlaying && playingPlaylistFilter === playlistFilter
-                    ? `${t.playing} (${currentIndex + 1}/${playlist.length})` 
-                    : `${t.playFromStart} (${filteredFiles.filter(f => !f.isVideo).length}${t.songs})`
-                  }
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-      
-      {/* ✅ 전체 필터일 때 음악 전체재생 버튼 표시 */}
-      {fileTypeFilter === 'all' && filteredFiles.filter(f => !f.isVideo).length > 0 && (
-        <View style={styles.playAllSection}>
-          <TouchableOpacity
-            style={styles.playAllButton}
-            onPress={handlePlayAll}
-          >
-            {playlistFilter ? (
-              <View style={styles.playAllButtonInner}>
-                <Ionicons 
-                  name={isPlaying && playingPlaylistFilter === playlistFilter ? "pause-circle" : "play-circle"} 
-                  size={24} 
-                  color="#fff" 
-                  style={{ flexShrink: 0 }}
-                />
-                <Text style={styles.playAllButtonText}>
-                  {(() => {
-                    const selectedPlaylist = playlists.find(p => p.playlist_id === playlistFilter);
-                    const playlistPrefix = selectedPlaylist ? `${selectedPlaylist.playlist_name} ` : '';
-                    
-                    // 재생 중이고, 현재 필터가 재생 시작 시의 필터와 일치할 때만 "재생 중" 표시
-                    if (isPlaying && playingPlaylistFilter === playlistFilter) {
-                      return `${playlistPrefix}${t.playing} (${currentIndex + 1}/${playlist.length})`;
-                    } else {
-                      return `${playlistPrefix}${t.playFromStart} (${filteredFiles.filter(f => !f.isVideo).length}${t.songs})`;
-                    }
-                  })()}
-                </Text>
-              </View>
-            ) : (
-              <>
-                <Ionicons 
-                  name={isPlaying && playingPlaylistFilter === playlistFilter ? "pause-circle" : "play-circle"} 
-                  size={24} 
-                  color="#fff" 
-                />
-                <Text style={styles.playAllButtonText}>
-                  {isPlaying && playingPlaylistFilter === playlistFilter
-                    ? `${t.playing} (${currentIndex + 1}/${playlist.length})` 
-                    : `${t.playFromStart} (${filteredFiles.filter(f => !f.isVideo).length}${t.songs})`
-                  }
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
+          />
         </View>
       )}
 
       {loading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#FF0000" />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>{t.loadingFiles}</Text>
         </View>
       ) : (
@@ -1833,7 +1652,7 @@ export default function DownloadsScreen({ navigation }) {
           keyExtractor={(item, index) => item.type === 'ad' ? item.id : (item.fileUri || `file-${index}`)}
           ListEmptyComponent={
             <View style={styles.centerContainer}>
-              <Ionicons name="folder-outline" size={64} color="#ddd" />
+              <Ionicons name="folder-outline" size={56} color={C.accent} />
               <Text style={styles.emptyText}>
                 {searchQuery 
                   ? t.noSearchResults 
@@ -1908,366 +1727,35 @@ export default function DownloadsScreen({ navigation }) {
         onPinUpdate={handlePlaylistUpdate}
         labelType="playlist"
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  safeArea: {
-    backgroundColor: '#FF0000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FF0000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#cc0000',
-  },
-  logoContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginRight: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 44,
-    height: 44,
-    resizeMode: 'cover',
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  playlistButton: {
-    marginRight: 8,
-    padding: 4,
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  playlistBadge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    backgroundColor: '#4CAF50',
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  playlistBadgeText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  searchSection: {
-    padding: 16,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  filterSection: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    flex: 1,
-  },
-  filterButtonActive: {
-    backgroundColor: '#ff6b6b',
-    borderColor: '#ff6b6b',
-  },
-  playlistFilterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  filterButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  filterButtonTextActive: {
-    color: '#fff',
-  },
-  sortSection: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    gap: 8,
-  },
-  sortButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    flex: 1,
-  },
-  sortButtonActive: {
-    backgroundColor: '#ff6b6b',
-    borderColor: '#ff6b6b',
-  },
-  sortButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  sortButtonTextActive: {
-    color: '#fff',
-  },
-  filterToggleButton: {
-    padding: 4,
-    marginLeft: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 28,
-    height: 28,
-  },
-  playAllSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#f5f5f5',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  playAllButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    backgroundColor: '#4CAF50',
-  },
-  playAllButtonInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    flexWrap: 'wrap',
-  },
-  playAllButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
-    marginLeft: 8,
-    flexShrink: 1,
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    minHeight: 48,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#333',
-    paddingVertical: 0,
-  },
-  clearButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginTop: 16,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  emptySubText: {
-    color: '#999',
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  listContent: {
-    padding: 16,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-  },
-  fileItem: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  playlistBadgesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 8,
-    gap: 6,
-  },
-  playlistBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e8f5e9',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
-  },
-  playlistBadgeText: {
-    fontSize: 11,
-    color: '#4CAF50',
-    fontWeight: '600',
-  },
-  fileInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  fileIcon: {
-    marginRight: 12,
-  },
-  fileThumbnailContainer: {
-    width: 60,
-    height: 45,
-    marginRight: 12,
-    position: 'relative',
-  },
-  fileThumbnail: {
-    width: 60,
-    height: 45,
-    borderRadius: 8,
-    backgroundColor: '#ddd',
-  },
-  fileThumbnailPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-  },
-  fileThumbnailIcon: {
-    position: 'absolute',
-    bottom: 4,
-    right: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    borderRadius: 10,
-    width: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fileDetails: {
-    flex: 1,
-  },
-  fileName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
-  },
-  fileSize: {
-    fontSize: 12,
-    color: '#999',
-  },
-  fileActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  playlistIconButton: {
-    padding: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  actionButtonsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flexShrink: 1,
-  },
-  actionButton: {
-    alignItems: 'center',
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: '#f5f5f5',
-    minWidth: 60,
-  },
-  actionButtonText: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
-  },
-  deleteButton: {
-    backgroundColor: '#ffebee',
-  },
-  deleteButtonText: {
-    color: '#f44336',
-    fontWeight: '500',
-  },
+  center: { justifyContent: 'center', alignItems: 'center' },
+  searchSection: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  field: { flexDirection: 'row', alignItems: 'center', height: 54, paddingLeft: 14, paddingRight: 5, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  fieldInput: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 0, paddingHorizontal: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingBottom: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', height: 44, maxWidth: '100%', paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 22, backgroundColor: C.card },
+  chipActive: { backgroundColor: C.fill, borderColor: C.fill },
+  chipText: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: C.text },
+  chipTextActive: { color: '#fff' },
+  playAllSection: { paddingHorizontal: 20, paddingBottom: 12 },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40 },
+  loadingText: { marginTop: 16, fontSize: 16, color: C.sub },
+  emptyText: { fontSize: 19, fontWeight: '700', color: C.text, marginTop: 16, marginBottom: 8, textAlign: 'center' },
+  emptySubText: { fontSize: 14, lineHeight: 21, color: C.sub, textAlign: 'center' },
+  listContent: { paddingHorizontal: 20, paddingBottom: 20 },
+  listContentEmpty: { flexGrow: 1 },
+  fileItem: { marginBottom: 12, padding: 12, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.card },
+  fileInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  thumb: { width: 92, height: 58, borderRadius: 12, backgroundColor: C.cardAlt },
+  fileDetails: { flex: 1, minWidth: 0, paddingLeft: 12 },
+  fileName: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: C.text },
+  fileMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
+  fileSize: { fontSize: 12, color: C.sub },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 4, marginBottom: 10 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  badgeText: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: C.accent },
 });
-

@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 
@@ -153,8 +154,8 @@ export default function PinManagerModal({
       : true; // files가 없으면 true (초기 로딩 중일 수 있음)
     
     const iconColor = hasFiles 
-      ? (labelType === 'playlist' ? '#4CAF50' : labelType === 'bookmark' ? '#ff6b6b' : '#FF9800')
-      : '#999'; // 파일이 없으면 회색
+      ? C.accent
+      : C.sub; // 파일이 없으면 회색
 
     if (editingPinId === pin.pin_id) {
       return (
@@ -195,13 +196,13 @@ export default function PinManagerModal({
             style={styles.saveButton}
             onPress={handleSaveEdit}
           >
-            <Ionicons name="checkmark" size={20} color="#4CAF50" />
+            <Ionicons name="checkmark" size={20} color={C.ok} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.cancelButton}
             onPress={handleCancelEdit}
           >
-            <Ionicons name="close" size={20} color="#f44336" />
+            <Ionicons name="close" size={20} color={C.danger} />
           </TouchableOpacity>
         </View>
       );
@@ -223,13 +224,13 @@ export default function PinManagerModal({
             style={styles.actionButton}
             onPress={() => handleStartEdit(pin)}
           >
-            <Ionicons name="pencil" size={18} color="#2196F3" />
+            <Ionicons name="pencil" size={18} color={C.accent} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}
             onPress={() => handleDelete(pin)}
           >
-            <Ionicons name="trash" size={18} color="#f44336" />
+            <Ionicons name="trash" size={18} color={C.danger} />
           </TouchableOpacity>
         </View>
       </View>
@@ -253,7 +254,7 @@ export default function PinManagerModal({
               {labelType === 'bookmark' ? t.bookmarkGroupManagement : labelType === 'playlist' ? t.playlistManagement : 'Pin Management'}
             </Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={C.sub} />
             </TouchableOpacity>
           </View>
 
@@ -264,7 +265,7 @@ export default function PinManagerModal({
               value={newPinName}
               onChangeText={setNewPinName}
               placeholder={labelType === 'bookmark' ? t.newBookmarkGroupName : labelType === 'playlist' ? t.newPlaylistName : 'New pin name'}
-              placeholderTextColor="#999"
+              placeholderTextColor={C.sub}
             />
             <TouchableOpacity
               style={[styles.createButton, !newPinName.trim() && styles.createButtonDisabled]}
@@ -298,7 +299,7 @@ export default function PinManagerModal({
                   <Ionicons 
                     name={labelType === 'playlist' ? 'list-outline' : 'bookmark-outline'} 
                     size={48} 
-                    color="#ddd" 
+                    color={C.line} 
                   />
                 <Text style={styles.emptyText}>
                     {labelType === 'bookmark' ? t.bookmarkGroupEmpty : labelType === 'playlist' ? t.playlistEmpty : 'No pins'}
@@ -323,7 +324,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: C.cardAlt,
     borderRadius: 20,
     width: '100%',
     maxWidth: 500,
@@ -351,12 +352,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: C.line,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#333',
+    color: C.text,
   },
   closeButton: {
     padding: 4,
@@ -370,15 +371,15 @@ const styles = StyleSheet.create({
   createInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: C.line,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   createButton: {
-    backgroundColor: '#FF0000',
+    backgroundColor: C.fill,
     borderRadius: 8,
     width: 44,
     height: 44,
@@ -386,7 +387,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   createButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: C.line,
   },
   flatListContainer: {
     flex: 1,
@@ -407,7 +408,7 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#999',
+    color: C.sub,
   },
   pinItem: {
     flexDirection: 'row',
@@ -415,7 +416,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 8,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.card,
     marginBottom: 8,
   },
   pinIcon: {
@@ -424,7 +425,7 @@ const styles = StyleSheet.create({
   pinName: {
     flex: 1,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   pinActions: {
     flexDirection: 'row',
@@ -436,12 +437,12 @@ const styles = StyleSheet.create({
   editInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#2196F3',
+    borderColor: C.accent,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 16,
-    color: '#333',
+    color: C.text,
   },
   saveButton: {
     padding: 8,

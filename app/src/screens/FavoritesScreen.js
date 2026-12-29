@@ -10,9 +10,7 @@ import {
   Linking,
   Alert,
   Platform,
-  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { 
   getFavorites, 
@@ -27,11 +25,11 @@ import {
 } from '../services/database';
 import { deleteThumbnailCacheIfUnused } from '../services/downloadService';
 import AdBanner from '../components/AdBanner';
-import HeaderTitle from '../components/HeaderTitle';
 import PinManagerModal from '../components/PinManagerModal';
 import PinSelectorModal from '../components/PinSelectorModal';
 import { useLanguage } from '../contexts/LanguageContext';
-import LanguageSelector from '../components/LanguageSelector';
+import { C } from '../theme';
+import { Screen, AppHeader, IconButton } from '../components/ui';
 import { translations } from '../locales/translations';
 
 export default function FavoritesScreen({ navigation }) {
@@ -344,6 +342,54 @@ export default function FavoritesScreen({ navigation }) {
     }
   };
 
+  // 검색 화면과 동일: 유튜브 앱(또는 웹)으로 재생
+  const openVideo = useCallback(async (item) => {
+    if (!item.url) {
+      Alert.alert(t.error, t.videoUrlNotFound);
+      return;
+    }
+
+    try {
+      const videoUrl = item.url;
+      console.log('[FavoritesScreen] Opening video for play:', videoUrl);
+
+      if (Platform.OS === 'android') {
+        const videoId = videoUrl.match(/[?&]v=([^&]+)/)?.[1];
+        if (videoId) {
+          const videoAppUrl = `vnd.youtube:${videoId}`;
+          try {
+            const canOpen = await Linking.canOpenURL(videoAppUrl);
+            if (canOpen) {
+              await Linking.openURL(videoAppUrl);
+              return;
+            }
+          } catch (e) {
+            console.log('[FavoritesScreen] Video app not available, using web');
+          }
+        }
+      } else if (Platform.OS === 'ios') {
+        const videoId = videoUrl.match(/[?&]v=([^&]+)/)?.[1];
+        if (videoId) {
+          const videoAppUrl = `youtube://watch?v=${videoId}`;
+          try {
+            const canOpen = await Linking.canOpenURL(videoAppUrl);
+            if (canOpen) {
+              await Linking.openURL(videoAppUrl);
+              return;
+            }
+          } catch (e) {
+            console.log('[FavoritesScreen] Video app not available, using web');
+          }
+        }
+      }
+
+      await Linking.openURL(videoUrl);
+    } catch (error) {
+      console.error('[FavoritesScreen] Error opening video:', error);
+      Alert.alert(t.error, t.cannotOpenVideo);
+    }
+  }, [t]);
+
   // 데이터 배열에 광고 삽입 (5개마다)
   const getDataWithAds = () => {
     const dataToUse = filteredFavorites;
@@ -378,142 +424,76 @@ export default function FavoritesScreen({ navigation }) {
       return <AdBanner style={{ marginVertical: 10 }} />;
     }
     
+    const hasPin = !!(item.pin_ids && item.pin_ids.length > 0);
+
     return (
-      <View style={styles.favoriteItemWrapper}>
-        {item.pin_names && item.pin_names.length > 0 && (
-          <View style={styles.pinBadgesContainer}>
-            {item.pin_names.map((pinName, idx) => (
-              <View key={idx} style={styles.pinBadge}>
-                <Ionicons name="bookmark" size={12} color="#ff6b6b" />
-                <Text style={styles.pinBadgeText}>{pinName}</Text>
-              </View>
-            ))}
-          </View>
+      <TouchableOpacity style={styles.row} onPress={() => handleOpenVideo(item)} activeOpacity={0.7}>
+        {item.thumbnail ? (
+          <Image source={{ uri: item.thumbnail }} style={styles.thumb} resizeMode="cover" />
+        ) : (
+          <View style={styles.thumb} />
         )}
-        <TouchableOpacity 
-          style={styles.favoriteItem}
-          onPress={() => handleOpenVideo(item)}
-          activeOpacity={0.8}
-        >
-          {item.thumbnail && (
-            <Image 
-              source={{ uri: item.thumbnail }} 
-              style={styles.favoriteThumbnail}
-              resizeMode="cover"
-            />
-          )}
-          <View style={styles.favoriteContent}>
-            <View style={styles.favoriteTitleRow}>
-              <Text style={styles.favoriteTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
+        <View style={styles.rowText}>
+          <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
+          {item.author ? <Text style={styles.rowAuthor} numberOfLines={1}>{item.author}</Text> : null}
+          {item.pin_names && item.pin_names.length > 0 ? (
+            <View style={styles.pinBadges}>
+              {item.pin_names.map((pinName, idx) => (
+                <View key={idx} style={styles.pinBadge}>
+                  <Ionicons name="bookmark-outline" size={12} color={C.accent} />
+                  <Text style={styles.pinBadgeText} numberOfLines={1}>{pinName}</Text>
+                </View>
+              ))}
             </View>
-            {item.author && (
-              <Text style={styles.favoriteAuthor} numberOfLines={1}>
-                {item.author}
-              </Text>
-            )}
-          </View>
-          <View style={styles.favoriteActions}>
-          <TouchableOpacity
-            style={styles.pinButton}
-            onPress={(e) => {
-              e.stopPropagation();
-              setSelectedItemForPin(item);
-              setSelectedPinIds(item.pin_ids || []);
-              setShowPinSelector(true);
-            }}
-          >
-            <Ionicons 
-              name={(item.pin_ids && item.pin_ids.length > 0) ? "bookmark" : "bookmark-outline"} 
-              size={20} 
-              color={(item.pin_ids && item.pin_ids.length > 0) ? "#ff6b6b" : "#999"} 
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.removeButton}
-            onPress={(e) => {
-              e.stopPropagation();
-              handleRemoveFavorite(item);
-            }}
-          >
-            <Ionicons name="close-circle" size={24} color="#999" />
-          </TouchableOpacity>
+          ) : null}
         </View>
-        </TouchableOpacity>
-      </View>
+        <IconButton icon="play" size={20} color={C.accent} style={styles.rowButton} label={t.play} onPress={() => openVideo(item)} />
+        <IconButton
+          icon={hasPin ? 'bookmark' : 'bookmark-outline'}
+          size={19}
+          color={hasPin ? C.accent : C.sub}
+          style={styles.rowButton}
+          label={t.bookmarkGroupSelect}
+          onPress={() => {
+            setSelectedItemForPin(item);
+            setSelectedPinIds(item.pin_ids || []);
+            setShowPinSelector(true);
+          }}
+        />
+        <IconButton icon="close" size={19} color={C.sub} style={styles.rowButton} label={t.delete} onPress={() => handleRemoveFavorite(item)} />
+      </TouchableOpacity>
     );
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#FF0000" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
-        {/* 상단 헤더 */}
-        <View style={styles.header}>
-          <TouchableOpacity 
-            style={styles.logoContainer}
-            onPress={() => {
-              // 음악 찾기 화면으로 이동
-              navigation.navigate('MusicRecognition');
-            }}
-            activeOpacity={0.7}
-          >
-            <Image 
-              source={require('../../assets/icon.png')} 
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-          <View style={styles.headerTitleContainer}>
-            <HeaderTitle title={t.appTitle} />
-          </View>
-          <TouchableOpacity
-            style={styles.headerPinButton}
-            onPress={() => setShowPinManager(true)}
-          >
-            <Ionicons 
-              name="bookmark" 
-              size={24} 
-              color="#fff" 
-            />
-          </TouchableOpacity>
-          <LanguageSelector />
-        </View>
-      </SafeAreaView>
+    <Screen>
+      <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')}>
+        <IconButton icon="bookmark-outline" size={23} label={t.bookmarkGroupManagement} onPress={() => setShowPinManager(true)} />
+      </AppHeader>
 
       {/* 검색바 */}
       {!loading && (
         <View style={styles.searchSection}>
-          <View style={styles.searchContainer}>
-            <Ionicons name="search" size={20} color="#999" style={styles.searchIcon} />
+          <View style={styles.field}>
+            <Ionicons name="search" size={20} color={C.sub} />
             <TextInput
-              style={styles.searchInput}
+              style={styles.fieldInput}
               placeholder={t.searchPlaceholderFavorites || t.searchPlaceholder}
-              placeholderTextColor="#999"
+              placeholderTextColor={C.sub}
               value={searchQuery}
               onChangeText={setSearchQuery}
               autoCapitalize="none"
               autoCorrect={false}
             />
             {searchQuery.length > 0 && (
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={() => setSearchQuery('')}
-              >
-                <Ionicons name="close-circle" size={20} color="#999" />
-              </TouchableOpacity>
+              <IconButton icon="close" size={20} color={C.sub} onPress={() => setSearchQuery('')} />
             )}
-            <TouchableOpacity
-              style={styles.filterToggleButton}
+            <IconButton
+              icon={showFilters ? 'options' : 'options-outline'}
+              size={20}
+              color={showFilters ? C.accent : C.sub}
               onPress={() => setShowFilters(!showFilters)}
-            >
-              <Ionicons 
-                name={showFilters ? "options" : "options-outline"} 
-                size={20} 
-                color="#666" 
-              />
-            </TouchableOpacity>
+            />
           </View>
         </View>
       )}
@@ -531,17 +511,17 @@ export default function FavoritesScreen({ navigation }) {
         if (pinsWithFiles.length === 0) return null;
         
         return (
-          <View style={styles.filterSection}>
+          <View style={styles.chips}>
             <TouchableOpacity
               style={[
-                styles.pinFilterButton,
-                pinFilter === null && styles.filterButtonActive
+                styles.chip,
+                pinFilter === null && styles.chipActive
               ]}
               onPress={() => setPinFilter(null)}
             >
               <Text style={[
-                styles.filterButtonText,
-                pinFilter === null && styles.filterButtonTextActive
+                styles.chipText,
+                pinFilter === null && styles.chipTextActive
               ]}>
                 {t.all}
               </Text>
@@ -550,20 +530,20 @@ export default function FavoritesScreen({ navigation }) {
               <TouchableOpacity
                 key={pin.pin_id}
                 style={[
-                  styles.pinFilterButton,
-                  pinFilter === pin.pin_id && styles.filterButtonActive
+                  styles.chip,
+                  pinFilter === pin.pin_id && styles.chipActive
                 ]}
                 onPress={() => setPinFilter(pin.pin_id)}
               >
                 <Ionicons 
                   name="bookmark" 
                   size={14} 
-                  color={pinFilter === pin.pin_id ? '#fff' : '#666'} 
+                  color={pinFilter === pin.pin_id ? '#fff' : C.sub} 
                   style={{ marginRight: 4 }}
                 />
                 <Text style={[
-                  styles.filterButtonText,
-                  pinFilter === pin.pin_id && styles.filterButtonTextActive
+                  styles.chipText,
+                  pinFilter === pin.pin_id && styles.chipTextActive
                 ]} 
                 numberOfLines={1}
                 ellipsizeMode="tail"
@@ -578,43 +558,43 @@ export default function FavoritesScreen({ navigation }) {
 
       {/* 정렬 버튼 */}
       {showFilters && !loading && (
-        <View style={styles.sortSection}>
+        <View style={styles.chips}>
           <TouchableOpacity
             style={[
-              styles.sortButton,
-              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.sortButtonActive
+              styles.chip,
+              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.chipActive
             ]}
             onPress={handleDateSort}
           >
             <Ionicons 
               name={sortBy === 'date-asc' ? 'arrow-up' : 'arrow-down'} 
               size={12} 
-              color={(sortBy === 'date-desc' || sortBy === 'date-asc') ? '#fff' : '#666'} 
+              color={(sortBy === 'date-desc' || sortBy === 'date-asc') ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.sortButtonText,
-              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.sortButtonTextActive
+              styles.chipText,
+              (sortBy === 'date-desc' || sortBy === 'date-asc') && styles.chipTextActive
             ]}>
               {sortBy === 'date-desc' ? t.newest : sortBy === 'date-asc' ? t.oldest : t.newest}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
-              styles.sortButton,
-              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.sortButtonActive
+              styles.chip,
+              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.chipActive
             ]}
             onPress={handleTitleSort}
           >
             <Ionicons 
               name={sortBy === 'title-desc' ? 'arrow-down' : 'arrow-up'} 
               size={12} 
-              color={(sortBy === 'title-asc' || sortBy === 'title-desc') ? '#fff' : '#666'} 
+              color={(sortBy === 'title-asc' || sortBy === 'title-desc') ? '#fff' : C.sub} 
               style={{ marginRight: 4 }}
             />
             <Text style={[
-              styles.sortButtonText,
-              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.sortButtonTextActive
+              styles.chipText,
+              (sortBy === 'title-asc' || sortBy === 'title-desc') && styles.chipTextActive
             ]}>
               {t.titleSort}
             </Text>
@@ -633,7 +613,7 @@ export default function FavoritesScreen({ navigation }) {
           keyExtractor={(item, index) => item.type === 'ad' ? item.id : (item.video_id || `favorite-${index}`)}
           ListEmptyComponent={
             <View style={styles.centerContainer}>
-              <Ionicons name="star-outline" size={64} color="#ddd" />
+              <Ionicons name="star-outline" size={56} color={C.accent} />
               <Text style={styles.emptyText}>
                 {searchQuery ? t.noResults : t.noFavorites}
               </Text>
@@ -674,273 +654,32 @@ export default function FavoritesScreen({ navigation }) {
         onPinUpdate={handlePinUpdate}
         labelType="bookmark"
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  safeArea: {
-    backgroundColor: '#FF0000',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FF0000',
-    borderBottomWidth: 1,
-    borderBottomColor: '#cc0000',
-  },
-  logoContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginRight: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoImage: {
-    width: 44,
-    height: 44,
-    resizeMode: 'cover',
-  },
-  headerTitleContainer: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  headerPinButton: {
-    marginRight: 8,
-    padding: 4,
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  searchSection: {
-    padding: 16,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  filterSection: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    flex: 1,
-  },
-  pinFilterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  filterButtonActive: {
-    backgroundColor: '#ff6b6b',
-    borderColor: '#ff6b6b',
-  },
-  filterButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  filterButtonTextActive: {
-    color: '#fff',
-  },
-  sortSection: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-    gap: 8,
-  },
-  sortButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    flex: 1,
-  },
-  sortButtonActive: {
-    backgroundColor: '#ff6b6b',
-    borderColor: '#ff6b6b',
-  },
-  sortButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  sortButtonTextActive: {
-    color: '#fff',
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    minHeight: 48,
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#333',
-    paddingVertical: 0,
-  },
-  filterToggleButton: {
-    padding: 4,
-    marginLeft: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clearButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-  },
-  loadingText: {
-    fontSize: 16,
-    color: '#666',
-  },
-  listContent: {
-    padding: 16,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-  },
-  favoriteItemWrapper: {
-    marginBottom: 12,
-  },
-  favoriteItem: {
-    backgroundColor: '#f9f9f9',
-    borderRadius: 12,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  favoriteThumbnail: {
-    width: 120,
-    height: 90,
-    backgroundColor: '#ddd',
-  },
-  favoriteContent: {
-    flex: 1,
-    padding: 12,
-    justifyContent: 'center',
-  },
-  favoriteTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 4,
-  },
-  favoriteTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    flex: 1,
-  },
-  pinBadgesContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexWrap: 'wrap',
-    marginBottom: 8,
-    paddingHorizontal: 4,
-  },
-  pinBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff3f3',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    gap: 4,
-  },
-  pinBadgeText: {
-    fontSize: 11,
-    color: '#ff6b6b',
-    fontWeight: '600',
-  },
-  favoriteAuthor: {
-    fontSize: 14,
-    color: '#666',
-  },
-  favoriteActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  pinButton: {
-    padding: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  removeButton: {
-    padding: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptySubText: {
-    fontSize: 14,
-    color: '#999',
-    textAlign: 'center',
-  },
+  searchSection: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  field: { flexDirection: 'row', alignItems: 'center', height: 54, paddingLeft: 14, paddingRight: 5, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  fieldInput: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 0, paddingHorizontal: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingBottom: 8 },
+  chip: { flexDirection: 'row', alignItems: 'center', height: 44, maxWidth: '100%', paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 22, backgroundColor: C.card },
+  chipActive: { backgroundColor: C.fill, borderColor: C.fill },
+  chipText: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: C.text },
+  chipTextActive: { color: '#fff' },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40 },
+  loadingText: { fontSize: 16, color: C.sub },
+  emptyText: { fontSize: 19, fontWeight: '700', color: C.text, marginTop: 16, marginBottom: 8 },
+  emptySubText: { fontSize: 14, lineHeight: 21, color: C.sub, textAlign: 'center' },
+  listContent: { paddingBottom: 20 },
+  listContentEmpty: { flexGrow: 1 },
+  rowButton: { width: 40 },
+  pinBadges: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, marginTop: 3 },
+  pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  pinBadgeText: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: C.accent },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 76, paddingLeft: 20, paddingRight: 8 },
+  thumb: { width: 92, height: 58, borderRadius: 12, backgroundColor: C.cardAlt },
+  rowText: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: C.text },
+  rowAuthor: { fontSize: 13, color: C.sub, marginTop: 2 },
 });
