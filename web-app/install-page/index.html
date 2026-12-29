@@ -85,7 +85,11 @@
         .guide ul strong { color: var(--text); }
 
 
-        .hero h1 { font-size: clamp(56px, 16vw, 92px); line-height: 1.08; letter-spacing: -.045em; }
+        .ask { font-size: 20px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+        #download .info { margin: -2px 0 8px; } #download .info b { color: var(--text); } .info a { color: var(--accent); }
+        #downloadBtnPlay { border: 1.5px solid var(--accent); font-size: 19px; } #downloadBtnPlay small { color: var(--text); }
+        .or { margin: 14px 0 2px; font-size: 16px; font-weight: 600; color: var(--text); }
+        .hero h1 { font-size: clamp(50px, 14vw, 88px); line-height: 1.08; letter-spacing: -.045em; }
         .hero .lead { margin-top: 16px; font-size: 20px; color: var(--text); }
         .orb { width: 150px; height: 150px; margin: 14px auto 24px; }
         .orb svg { position: absolute; z-index: 1; inset: 43px; width: 64px; height: 64px; }
@@ -120,19 +124,31 @@
 <body>
     <button type="button" id="kakao-bar" hidden onclick="openOutside()" style="width:calc(100% - 32px);max-width:640px;margin:12px auto;padding:12px 16px;border:0;border-radius:16px;background:#FEE500;color:#191600;font:inherit;font-size:14px;line-height:1.5;cursor:pointer">카카오톡에서는 설치 파일이 안 받아질 수 있어요<br><b>눌러서 다른 브라우저로 열기</b></button>
     <script>if (window.IN_KAKAO) { var kb = document.getElementById('kakao-bar'); kb.hidden = false; kb.style.display = 'block'; }</script>
-    <header class="in"><b>멜로디스냅</b><a href="../index.html">설치 없이 찾기</a></header>
+    <header class="in"><b>멜로디스냅 <span class="pro only-pro">PRO</span></b><a href="../index.html">설치 없이 찾기</a></header>
 
     <main>
         <section class="hero"><div class="in">
             <div class="orb"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M9 21.5h6"/></svg></div>
-            <h1>이 노래<br>뭐지?</h1>
-            <p class="lead">누르면 10초쯤 듣고, <b>제목이 떠요</b></p>
-            <!-- 새 버전을 올릴 때: APK 주소와 파일 이름(두 곳), 버전, 용량, 업데이트 내용을 함께 바꾼다 -->
+            <p class="ask">이 노래 뭐지?</p>
+            <h1>찾았으면,<br>바로 저장</h1>
+            <p class="lead">노래도 영상도 <b>내 폰에 담으세요</b></p>
+            <!-- 새 버전을 올릴 때: APK 주소와 파일 이름(세 곳), 버전, 용량, 업데이트 내용을 함께 바꾼다 -->
             <div class="buttons" id="download">
-                <a href="https://play.google.com/store/apps/details?id=com.appdison76.app" class="btn btn-main go-free" id="downloadBtnPlay" target="_blank" rel="noopener">또 놓치기 전에 깔아두기<small>무료 · Google Play</small></a>
-                <a href="https://github.com/appdison76/youtube_down/releases/download/1.4.0/MelodySnap-1.4.0-34.apk" class="btn btn-line go-pro" id="downloadBtnPro" download="MelodySnap-1.4.0-34.apk" type="application/vnd.android.package-archive">노래까지 저장하려면 PRO<small>무료 · APK 직접 설치</small></a>
+                <a href="https://github.com/appdison76/youtube_down/releases/download/1.4.0/MelodySnap-1.4.0-34.apk" class="btn btn-main go-pro" id="downloadBtnPro" download="MelodySnap-1.4.0-34.apk" type="application/vnd.android.package-archive">PRO 무료로 받기<small>안드로이드 · 약 111MB</small></a>
+                <p class="info only-pro">설치가 막히면 <b>설정 → 이 앱 설치 허용</b>만 켜세요 <a href="#pro-help" id="helpLink">자세히</a></p>
+                <p class="or only-pro">10초 만에 찾고, 영상 보고, 찜까지</p>
+                <a href="https://play.google.com/store/apps/details?id=com.appdison76.app" class="btn btn-line go-free" id="downloadBtnPlay" target="_blank" rel="noopener">설치 간단, 바로 깔기<small>Google Play · 무료</small></a>
             </div>
         </div></section>
+
+        <section class="only-pro">
+            <div class="in"><h2 class="big">한 번 담으면,<br>언제든 다시</h2></div>
+            <div class="shots" tabindex="0" aria-label="PRO 앱 화면 모음">
+                <figure><img src="screenshots/download.webp?v=140" width="540" height="1170" loading="lazy" alt="영상과 음악 저장 화면"><figcaption><strong>영상도 음악도 저장</strong></figcaption></figure>
+                <figure><img src="screenshots/files.webp?v=140" width="540" height="1170" loading="lazy" alt="저장한 파일 재생 화면"><figcaption><strong>저장한 건 이어서 재생</strong></figcaption></figure>
+                <figure><img src="screenshots/favorites.webp?v=140" width="540" height="1170" loading="lazy" alt="찜하기 화면"><figcaption><strong>좋은 노래는 찜</strong></figcaption></figure>
+            </div>
+            </section>
 
         <section><div class="in">
             <h2 class="big">이런 적, 있죠?</h2>
@@ -142,18 +158,9 @@
                 <li><b>집에 와서</b><span>멜로디는 맴도는데, 제목을 모르니 검색도 못 하고</span></li>
             </ul>
             <div class="push"><p class="big"><b>노래가 끝나면,<br>찾을 기회도 끝나요</b></p>
-            <div class="buttons"><a href="https://play.google.com/store/apps/details?id=com.appdison76.app" class="btn btn-main go-free" target="_blank" rel="noopener">지금 깔아두기<small>무료 · Google Play</small></a></div></div>
+            <div class="buttons"><a href="https://github.com/appdison76/youtube_down/releases/download/1.4.0/MelodySnap-1.4.0-34.apk" class="btn btn-main go-pro" download="MelodySnap-1.4.0-34.apk" type="application/vnd.android.package-archive">지금 받아두기<small>PRO · 무료</small></a><a href="../index.html" class="btn btn-main go-web" hidden style="display:none">지금 바로 찾기</a></div></div>
         </div></section>
 
-        <section class="only-pro">
-            <div class="in"><h2 class="big">찾았으면,<br>내 폰에 담아야죠</h2><p class="lead" style="margin-top:10px">멜로디스냅 <span class="pro" style="font-size:12px">PRO</span></p></div>
-            <div class="shots" tabindex="0" aria-label="PRO 앱 화면 모음">
-                <figure><img src="screenshots/download.webp?v=140" width="540" height="1170" loading="lazy" alt="영상과 음악 저장 화면"><figcaption><strong>영상도 음악도 저장</strong></figcaption></figure>
-                <figure><img src="screenshots/files.webp?v=140" width="540" height="1170" loading="lazy" alt="저장한 파일 재생 화면"><figcaption><strong>저장한 건 이어서 재생</strong></figcaption></figure>
-                <figure><img src="screenshots/favorites.webp?v=140" width="540" height="1170" loading="lazy" alt="찜하기 화면"><figcaption><strong>좋은 노래는 찜</strong></figcaption></figure>
-            </div>
-            <div class="in push"><div class="buttons"><a href="https://github.com/appdison76/youtube_down/releases/download/1.4.0/MelodySnap-1.4.0-34.apk" class="btn btn-main go-pro" download="MelodySnap-1.4.0-34.apk" type="application/vnd.android.package-archive">PRO 무료로 받기<small>APK 1.4.0 · 약 111MB · 와이파이 추천</small></a></div></div>
-        </section>
 
         <section class="only-pro"><div class="in">
             <details id="pro-help"><summary>PRO 설치가 막히면</summary><div><div class="guide">
@@ -207,13 +214,15 @@
         <p>© 2026 Melody Snap. All rights reserved.</p>
         <a href="https://mediacommercelab.com/privacy/melodysnap-pro/">개인정보처리방침</a>
     </footer>
-    <div class="bar" id="bar"><a href="https://play.google.com/store/apps/details?id=com.appdison76.app" class="btn btn-main go-free" target="_blank" rel="noopener">이 노래 뭐지? 무료로 깔기</a></div>
+    <div class="bar" id="bar"><a href="https://github.com/appdison76/youtube_down/releases/download/1.4.0/MelodySnap-1.4.0-34.apk" class="btn btn-main go-pro" download="MelodySnap-1.4.0-34.apk" type="application/vnd.android.package-archive">PRO 무료로 받기</a><a href="../index.html" class="btn btn-main go-web" hidden style="display:none">지금 바로 찾기</a></div>
     <script>
         (function () {
             var ua = navigator.userAgent, each = function (s, f) { Array.prototype.forEach.call(document.querySelectorAll(s), f); };
             // 아이폰은 앱이 없어 웹버전으로 보낸다
             if (/iPhone|iPad|iPod/.test(ua)) {
                 each('.go-free', function (a) { a.href = '../index.html'; a.removeAttribute('target'); a.innerHTML = '지금 바로 찾기<small>무료 · 아이폰은 설치 없이</small>'; });
+                each('.go-web', function (a) { a.hidden = false; a.style.display = ''; });
+                each('.go-free', function (a) { a.className = 'btn btn-main go-free'; });
                 each('.go-pro, .only-pro', function (a) { a.hidden = true; a.style.display = 'none'; });
             }
             // 인스타그램·페이스북·스레드 안의 브라우저는 스토어 이동과 파일 저장이 막혀, 안드로이드에서는 스토어 앱과 크롬을 바로 연다
@@ -229,6 +238,7 @@
                 each('.go-free', openWith(function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending'));
                 each('.go-pro', openWith(function (u) { return u.replace('https://', '') + '#Intent;scheme=https'; }, 'com.android.chrome'));
             }
+            document.getElementById('helpLink').addEventListener('click', function () { document.getElementById('pro-help').open = true; });
             // 첫 화면의 버튼이 지나가면 아래에 설치 버튼을 계속 보여준다
             if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { document.getElementById('bar').classList.toggle('on', !e[0].isIntersecting && e[0].boundingClientRect.top < 0); }).observe(document.getElementById('download'));
         })();
