@@ -43,10 +43,11 @@ $('home-history-all').addEventListener('click', () => { libraryView = 'history';
 $('settings-btn').addEventListener('click', () => $('settings-dialog').showModal());
 $('settings-mic').addEventListener('click', () => { $('settings-dialog').close(); openMicHelp(); });
 
-$('kakao-bar').hidden = !window.IN_KAKAO;
+$('kakao-bar').hidden = !window.IN_APP;
+$('kakao-bar-app').textContent = window.IN_APP;
 $('kakao-bar').addEventListener('click', window.openOutside);
 // 화면이 다 만들어진 뒤에 넘긴다: 페이지 맨 위에서 바로 넘기면 남은 화면이 열리다 멈춤
-if (window.IN_KAKAO) setTimeout(window.openOutside, 300);
+if (window.IN_APP_AUTO) setTimeout(window.openOutside, 300);
 
 // PRO 설치는 안드로이드 APK라 아이폰에서는 숨기고, 홈 화면 추가 안내를 대신 보여 준다
 const A2HS_KEY = 'webapp_a2hs_closed';
