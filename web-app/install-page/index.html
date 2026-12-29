@@ -109,6 +109,20 @@
                 <a href="https://play.google.com/store/apps/details?id=com.appdison76.app"
                    class="btn btn-line" id="downloadBtnPlay" target="_blank" rel="noopener">Google Play에서 받기<small>일반 버전 (Melody Snap)</small></a>
             </div>
+            <script>
+                // 인스타그램·페이스북·스레드 안의 브라우저는 스토어 이동과 파일 저장이 막혀, 안드로이드에서는 스토어 앱과 크롬을 바로 연다
+                if (/Android/.test(navigator.userAgent) && /Instagram|FBAN|FBAV|Barcelona/.test(navigator.userAgent)) {
+                    var openWith = function (id, link, app) {
+                        var a = document.getElementById(id);
+                        var fallback = encodeURIComponent(a.href);
+                        a.removeAttribute('target');
+                        a.removeAttribute('download');
+                        a.href = 'intent://' + link(a.href) + ';package=' + app + ';S.browser_fallback_url=' + fallback + ';end';
+                    };
+                    openWith('downloadBtnPlay', function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending');
+                    openWith('downloadBtnPro', function (u) { return u.replace('https://', '') + '#Intent;scheme=https'; }, 'com.android.chrome');
+                }
+            </script>
             <p class="info">PRO 버전은 APK 직접 설치 (버전 1.4.0 · 약 111MB)<br>용량이 크므로 WiFi 환경에서 다운로드하세요</p>
             <p class="notice"><strong>예전 PRO를 쓰고 계셨던 분만:</strong> 새 버전 설치 후 예전 앱을 <strong>한 번만</strong> 삭제해 주세요. (설정 → 앱 → 예전 Melody Snap PRO → 제거) 처음 설치하시는 분은 무시하셔도 됩니다.</p>
         </div></section>
