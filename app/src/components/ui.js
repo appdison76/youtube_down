@@ -120,7 +120,7 @@ const BARS = [34, 58, 96, 70, 108, 46, 62, 28];
 export function SoundBars({ flip = false }) {
   const bars = flip ? BARS : [...BARS].reverse();
   return (
-    <View style={styles.bars} pointerEvents="none">
+    <View style={[styles.bars, !flip && styles.barsLeft]} pointerEvents="none">
       {bars.map((h, i) => {
         const near = flip ? 1 - i / BARS.length : (i + 1) / BARS.length;
         return <View key={i} style={[styles.bar, { height: h, opacity: 0.12 + near * 0.55 }]} />;
@@ -142,6 +142,7 @@ const styles = StyleSheet.create({
   pillTextSmall: { fontSize: 14 },
   disabled: { opacity: 0.5 },
   glow: { position: 'absolute', backgroundColor: 'rgba(122,60,255,0.10)' },
-  bars: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bars: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' },
+  barsLeft: { justifyContent: 'flex-end' },
   bar: { width: 3, borderRadius: 2, backgroundColor: '#6C6BFF' },
 });

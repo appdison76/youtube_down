@@ -1367,7 +1367,7 @@ const styles = StyleSheet.create({
   againButton: { height: 44, paddingHorizontal: 10, justifyContent: 'center' },
   againText: { fontSize: 14, fontWeight: '600', color: C.accent },
   recognitionArea: { alignItems: 'center', paddingTop: 36 },
-  ringRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  ringRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', marginHorizontal: -20 }, // 좁은 폰에서도 원이 가운데에 오게 물결이 남는 폭을 나눠 씀
   ringBox: { width: RING, height: RING, marginHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   pulseCircle: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2, borderColor: C.accent },
   seconds: { fontSize: 76, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
