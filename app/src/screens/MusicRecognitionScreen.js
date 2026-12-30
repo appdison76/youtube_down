@@ -213,6 +213,7 @@ export default function MusicRecognitionScreen({ navigation }) {
             album: result.album || '',
             score: result.score, // 신뢰도 점수 저장
             playOffset: result.playOffset, // 재생 오프셋 저장
+            similar: !!result.similar, // 똑같은 음원이 아니라 멜로디로 찾은 노래
           };
           
           // 🔥 신뢰도 점수 로그만 남기기 (알림 팝업 제거)
@@ -790,6 +791,9 @@ export default function MusicRecognitionScreen({ navigation }) {
       
       console.log('[MusicRecognitionScreen] Step 3: Checking recognition engine (Shazam → ACRCloud 2-way fallback)...');
 
+      // 샤잠이 들은 소리. 샤잠이 못 찾으면 새로 듣지 않고 이걸로 ACRCloud에 한 번만 물어본다
+      let heardAudio = null;
+
       // 2중 폴백: Shazam (1순위) → ACRCloud (2순위)
       if (Platform.OS === 'android' && ShazamModule?.isAvailable?.()) {
         try {
@@ -832,17 +836,28 @@ export default function MusicRecognitionScreen({ navigation }) {
             if (typeof resolveShazamWait === 'function') resolveShazamWait();
           };
           const shazamListener = ShazamModule.addListener?.('onRecognitionResult', handleShazamResultWithResolve);
-          await ShazamModule.startRecognizing?.();
-          const timeoutId = setTimeout(() => { if (typeof resolveShazamWait === 'function') resolveShazamWait(); }, 15000);
-          await shazamWaitPromise;
-          clearTimeout(timeoutId);
-          shazamListener?.remove?.();
+          // 샤잠에 오류가 나면 15초를 다 기다리지 않고 바로 ACRCloud로 넘어간다
+          const shazamErrorListener = ShazamModule.addListener?.('onRecognitionError', (e) => {
+            console.log('[MusicRecognitionScreen] Shazam error, moving on to ACRCloud:', e?.error);
+            resolveShazamWait?.();
+          });
+          let timeoutId = null;
+          try {
+            await ShazamModule.startRecognizing?.();
+            timeoutId = setTimeout(() => resolveShazamWait?.(), 15000);
+            await shazamWaitPromise;
+          } finally {
+            clearTimeout(timeoutId);
+            shazamListener?.remove?.();
+            shazamErrorListener?.remove?.();
+          }
           await ShazamModule.stopRecognizing?.().catch(() => {});
 
           if (shazamSucceeded) {
             console.log('[MusicRecognitionScreen] ✅ Shazam recognition succeeded, not using ACRCloud');
             return;
           }
+          heardAudio = await ShazamModule.takeHeardAudio?.().catch(() => null);
           console.log('[MusicRecognitionScreen] Step 3b: Shazam no result, falling back to ACRCloud...');
         } catch (shazamError) {
           console.log('[MusicRecognitionScreen] Shazam failed, using ACRCloud:', shazamError?.message);
@@ -902,7 +917,10 @@ export default function MusicRecognitionScreen({ navigation }) {
         console.log('[MusicRecognitionScreen] Step 4: Starting ACRCloud recognition...');
         console.log('[MusicRecognitionScreen] ACRCloudModule:', ACRCloudModule);
         
-        const startResult = await ACRCloudModule.startRecognizing();
+        const startResult = heardAudio
+          ? await ACRCloudModule.recognizeAudio(heardAudio, 48000)
+          : await ACRCloudModule.startRecognizing();
+        heardAudio = null;
         console.log('[MusicRecognitionScreen] Step 4: Start recognition result:', startResult);
         
         if (!startResult) {
@@ -1258,6 +1276,7 @@ export default function MusicRecognitionScreen({ navigation }) {
                 <Ionicons name="musical-notes" size={64} color={C.accent} />
               </View>
             )}
+            {recognitionResult.similar && <Text style={styles.similar}>{t.similarSong}</Text>}
             <Text style={styles.songTitle} selectable>
               {recognitionResult.title || t.musicRecognitionNoTitle}
             </Text>
@@ -1381,6 +1400,7 @@ const styles = StyleSheet.create({
   cover: { width: 188, height: 188, borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.cardAlt, overflow: 'hidden' },
   coverImage: { position: 'absolute', left: '-17%', top: '-17%', width: '134%', height: '134%' }, // 유튜브 그림 위아래 검은 띠를 잘라낸다
   coverEmpty: { alignItems: 'center', justifyContent: 'center' },
+  similar: { marginTop: 16, paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, fontSize: 13, color: C.accent, textAlign: 'center', overflow: 'hidden' },
   songTitle: { marginTop: 18, fontSize: 25, lineHeight: 32, fontWeight: '700', color: C.text, textAlign: 'center' },
   songArtist: { marginTop: 4, fontSize: 16, color: C.text, textAlign: 'center' },
   songAlbum: { marginTop: 3, fontSize: 14, color: C.sub, textAlign: 'center' },

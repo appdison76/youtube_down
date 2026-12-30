@@ -22,6 +22,58 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.suspendCoroutine
 
+private const val HEARD_BYTES = 48000 * 2 * 12
+private const val HEARD_MIN_BYTES = 48000 * 2 * 10
+private const val HEARD_MIN_RMS = 30.0
+
+/** 마지막 몇 초만 갖고 있는 소리 보관함 (메모리에만) */
+private class HeardAudio(private val size: Int) {
+  private var ring: ByteArray? = null
+  private var pos = 0
+  private var filled = 0
+
+  @Synchronized fun clear() { ring = null; pos = 0; filled = 0 }
+
+  @Synchronized fun add(src: ByteArray, count: Int) {
+    val dst = ring ?: ByteArray(size).also { ring = it }
+    val first = minOf(count, size - pos)
+    System.arraycopy(src, 0, dst, pos, first)
+    System.arraycopy(src, first, dst, 0, count - first)
+    pos = (pos + count) % size
+    filled = minOf(size, filled + count)
+  }
+
+  /** 순서대로 펴서 작은 소리는 키워 준다. 쓸 수 없으면 null */
+  @Synchronized fun take(): ByteArray? {
+    val src = ring
+    val length = filled
+    val start = if (filled < size) 0 else pos
+    clear()
+    if (src == null || length < HEARD_MIN_BYTES) {
+      Log.d("ShazamModule", "Heard audio too short: $length bytes")
+      return null
+    }
+    val pcm = ShortArray(length / 2) { i ->
+      val at = (start + i * 2) % size
+      ((src[(at + 1) % size].toInt() shl 8) or (src[at].toInt() and 0xff)).toShort()
+    }
+    var sum = 0.0
+    var peak = 1
+    for (v in pcm) { sum += v.toDouble() * v; peak = maxOf(peak, kotlin.math.abs(v.toInt())) }
+    val rms = kotlin.math.sqrt(sum / pcm.size)
+    val gain = (24000.0 / peak).coerceIn(1.0, 20.0)
+    Log.d("ShazamModule", "Heard audio: ${length / 96000.0}s, rms=${rms.toInt()}, peak=$peak, gain=$gain")
+    if (rms < HEARD_MIN_RMS) return null
+    val out = ByteArray(pcm.size * 2)
+    for (i in pcm.indices) {
+      val v = (pcm[i] * gain).toInt()
+      out[i * 2] = v.toByte()
+      out[i * 2 + 1] = (v shr 8).toByte()
+    }
+    return out
+  }
+}
+
 /**
  * ShazamModule - ShazamKit Android 음악 인식
  * 2중 폴백: Shazam (1순위) → ACRCloud (2순위)
@@ -31,6 +83,8 @@ class ShazamModule : Module() {
   private var isInitialized = false
   @Volatile private var isRecognizing = false
   private var recognitionJob: Job? = null
+  // 샤잠에 들려준 소리의 마지막 12초(48kHz 모노 16비트). 못 찾으면 ACRCloud에 넘기고, 파일로는 남기지 않는다
+  private val heard = HeardAudio(HEARD_BYTES)
   private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
 
   override fun definition() = ModuleDefinition {
@@ -78,6 +132,7 @@ class ShazamModule : Module() {
         return@AsyncFunction
       }
       recognitionJob?.cancel()
+      heard.clear()
       recognitionJob = scope.launch(Dispatchers.IO) {
         runShazamRecognition(ctx)
       }
@@ -92,6 +147,10 @@ class ShazamModule : Module() {
       promise.resolve(Unit)
     }
 
+    // 들은 소리를 한 번 꺼내 주고 지운다. 너무 짧거나 작으면 null
+    AsyncFunction("takeHeardAudio") { promise: expo.modules.kotlin.Promise ->
+      promise.resolve(heard.take()?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) })
+    }
     Function("isInitialized") { isInitialized }
     Function("isRecognizing") { isRecognizing }
   }
@@ -242,6 +301,15 @@ class ShazamModule : Module() {
                 }
               } catch (_: Exception) { Triple("", matchResult?.toString()?.take(150).orEmpty(), "") }
               Log.d("ShazamModule", "MatchResult Error: $exClass | $exMsg${if (causeMsg.isNotEmpty()) " | cause=$causeMsg" else ""}")
+              // 접속 실패·인증 실패는 더 기다려도 소용없으니 앱에 알려 바로 ACRCloud로 넘어가게 한다.
+              // 소리가 아직 짧거나 비어서 나는 오류는 계속 들으면 풀리므로 알리지 않는다.
+              val matchError = try {
+                val ex = matchResult?.javaClass?.getMethod("getException")?.invoke(matchResult)
+                ex?.javaClass?.getMethod("getMatchError")?.invoke(ex)?.toString()
+              } catch (_: Exception) { null }
+              if (matchError == "MATCH_ATTEMPT_FAILED" || matchError == "UNAUTHORIZED") {
+                withContext(Dispatchers.Main) { sendEvent("onRecognitionError", mapOf("error" to matchError)) }
+              }
               return@collect
             }
             // MatchResult.Match 또는 .Success 일 때만 mediaItem 파싱 (조건 강화)
@@ -308,6 +376,7 @@ class ShazamModule : Module() {
                     "album" to album
                   ))
                   isRecognizing = false
+                  heard.clear()
                 }
               } else {
                 val getters = matchResult.javaClass.getMethods().filter { it.parameterCount == 0 && it.name.startsWith("get") }.map { it.name }.sorted().joinToString(", ")
@@ -318,7 +387,10 @@ class ShazamModule : Module() {
             }
           }
         } catch (e: Exception) {
-          if (e !is kotlinx.coroutines.CancellationException) Log.e("ShazamModule", "recognitionResults collect error", e)
+          if (e !is kotlinx.coroutines.CancellationException) {
+            Log.e("ShazamModule", "recognitionResults collect error", e)
+            withContext(Dispatchers.Main) { sendEvent("onRecognitionError", mapOf("error" to (e.message ?: "collect error"))) }
+          }
         }
       }
 
@@ -350,6 +422,7 @@ class ShazamModule : Module() {
           val read = record.read(buffer, 0, buffer.size)
           if (read > 0) {
             matchStreamMethod.invoke(session, buffer, read, timestampMs)
+            heard.add(buffer, read)
             timestampMs += read * 1000L / bytesPerSecond
             feedCount++
             if (feedCount % 100 == 0L) Log.d("ShazamModule", "matchStream fed $feedCount buffers")

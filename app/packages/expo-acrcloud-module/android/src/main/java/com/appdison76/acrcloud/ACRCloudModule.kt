@@ -478,7 +478,30 @@ class ACRCloudModule : Module() {
     }
 
     // 음악 인식 중지
+    // 샤잠이 이미 들은 소리로 바로 찾는다 (새로 듣지 않는다). 결과는 startRecognizing과 같은 이벤트로 온다
+    AsyncFunction("recognizeAudio") { base64: String, sampleRate: Int, promise: Promise ->
+      val client = mClient
+      if (client == null || !isInitialized) {
+        return@AsyncFunction promise.reject("NOT_INITIALIZED", "ACRCloud is not initialized.", null)
+      }
+      val run = ++audioRun
+      isRecognizing = true
+      promise.resolve(true)
+      Thread {
+        val result = try {
+          val pcm = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+          client.recognize(pcm, pcm.size, sampleRate, 1, ACRCloudConfig.RecognizerType.BOTH)
+        } catch (e: Exception) {
+          Log.e("ACRCloudModule", "❌ recognizeAudio failed", e)
+          null
+        }
+        // 그 사이 사용자가 멈췄거나 새로 찾기 시작했으면 버린다
+        if (run == audioRun && isRecognizing) handleResultString(result)
+      }.start()
+    }
+
     AsyncFunction("stopRecognizing") { promise: Promise ->
+      audioRun++
       try {
         if (!isRecognizing) {
           return@AsyncFunction promise.resolve(false)
@@ -546,8 +569,12 @@ class ACRCloudModule : Module() {
       Log.d("ACRCloudModule", "=== handleRecognitionResult called ===")
       Log.d("ACRCloudModule", "results: $results")
       Log.d("ACRCloudModule", "isRecognizing: $isRecognizing")
-      
-      val resultString = results?.getResult()
+    } catch (_: Exception) {}
+    handleResultString(results?.getResult())
+  }
+
+  private fun handleResultString(resultString: String?) {
+    try {
       if (resultString == null) {
         Log.w("ACRCloudModule", "⚠️ Recognition result is null")
         Log.w("ACRCloudModule", "⚠️ Sending onRecognitionError event...")
@@ -575,7 +602,7 @@ class ACRCloudModule : Module() {
       if (code == 0) {
         // 성공
         val metadata = jsonResult.getJSONObject("metadata")
-        val musicInfo = if (metadata.has("music")) {
+        val exactInfo = if (metadata.has("music")) {
           val musicArray = metadata.getJSONArray("music")
           
           // 🔥 여러 후보가 있는지 확인하고 로그 출력
@@ -634,6 +661,9 @@ class ACRCloudModule : Module() {
           null
         }
         
+        // 똑같은 음원이 없으면 멜로디로 찾은 노래(라이브·커버·허밍)를 쓴다
+        val musicInfo = exactInfo ?: similarSong(metadata)
+
         if (musicInfo != null) {
           Log.d("ACRCloudModule", "✅ Sending recognition result event: $musicInfo")
           Log.d("ACRCloudModule", "📝 Event name: onRecognitionResult")
@@ -663,7 +693,7 @@ class ACRCloudModule : Module() {
         } else {
           Log.w("ACRCloudModule", "⚠️ No music found in result")
           try {
-            sendEvent("onRecognitionError", mapOf("error" to "No music found"))
+            sendEvent("onRecognitionError", mapOf("error" to "No music found", "code" to 1001))
             Log.d("ACRCloudModule", "✅ Error event sent")
           } catch (e: Exception) {
             Log.e("ACRCloudModule", "❌ Error sending error event: ${e.message}", e)
@@ -737,4 +767,28 @@ class ACRCloudModule : Module() {
       Log.e("ACRCloudModule", "Error releasing ACRCloud resources", e)
     }
   }
+
+  // 멜로디로 찾은 결과(metadata.humming)에서 가장 비슷한 노래. 점수는 0~1이고, 낮으면 엉뚱한 노래라 버린다
+  private fun similarSong(metadata: JSONObject): Map<String, Any>? {
+    val list = metadata.optJSONArray("humming") ?: return null
+    val song = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+      .filter { it.optString("title", "").isNotBlank() }
+      .maxByOrNull { it.optDouble("score", 0.0) } ?: return null
+    val score = song.optDouble("score", 0.0)
+    Log.d("ACRCloudModule", "🎤 Similar song: '${song.optString("title", "")}' (score: $score)")
+    if (score < minSimilarScore) return null
+    return mapOf(
+      "title" to song.optString("title", ""),
+      "artist" to (song.optJSONArray("artists")?.optJSONObject(0)?.optString("name", "") ?: ""),
+      "album" to (song.optJSONObject("album")?.optString("name", "") ?: ""),
+      "duration" to song.optInt("duration_ms", 0),
+      "acrid" to song.optString("acrid", ""),
+      "score" to (score * 100).toInt(),
+      "playOffset" to -1,
+      "similar" to true
+    )
+  }
+
+  private val minSimilarScore = 0.6
+  @Volatile private var audioRun = 0
 }
