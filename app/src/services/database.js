@@ -51,6 +51,16 @@ const getDatabase = async () => {
             FOREIGN KEY (pin_id) REFERENCES pins(pin_id) ON DELETE CASCADE
           );
           
+          CREATE TABLE IF NOT EXISTS found_songs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL DEFAULT '',
+            video_id TEXT,
+            thumbnail TEXT,
+            author TEXT,
+            found_at INTEGER NOT NULL
+          );
+          
           CREATE INDEX IF NOT EXISTS idx_favorites_added_at ON favorites(created_at);
           CREATE INDEX IF NOT EXISTS idx_favorites_pins_favorite ON favorites_pins(favorite_id);
           CREATE INDEX IF NOT EXISTS idx_favorites_pins_pin ON favorites_pins(pin_id);
@@ -349,4 +359,43 @@ export const updatePinName = async (pinId, newName) => {
     console.error('[Database] Error updating pin name:', error);
     throw error;
   }
+};
+
+// ── 내가 찾은 노래 (폰 안에만 저장) ──
+
+const FOUND_SONGS_MAX = 500;
+
+// 찾은 노래를 쌓는다. 방금 찾은 노래를 또 찾으면 새로 쌓지 않고 시각만 바꾼다. 저장한 줄의 번호를 돌려준다
+export const addFoundSong = async ({ title, artist = '' }) => {
+  if (!title) return null;
+  const database = await getDatabase();
+  const now = Date.now();
+  const last = await database.getFirstAsync('SELECT id, title, artist, found_at FROM found_songs ORDER BY found_at DESC LIMIT 1');
+  if (last && last.title === title && last.artist === artist && now - last.found_at < 10 * 60 * 1000) {
+    await database.runAsync('UPDATE found_songs SET found_at = ? WHERE id = ?', [now, last.id]);
+    return last.id;
+  }
+  const result = await database.runAsync('INSERT INTO found_songs (title, artist, found_at) VALUES (?, ?, ?)', [title, artist, now]);
+  await database.runAsync('DELETE FROM found_songs WHERE id NOT IN (SELECT id FROM found_songs ORDER BY found_at DESC LIMIT ?)', [FOUND_SONGS_MAX]);
+  return result.lastInsertRowId;
+};
+
+export const setFoundSongVideo = async (id, video) => {
+  const database = await getDatabase();
+  await database.runAsync('UPDATE found_songs SET video_id = ?, thumbnail = ?, author = ? WHERE id = ?', [video.id, video.thumbnail || '', video.author || '', id]);
+};
+
+export const getFoundSongs = async () => {
+  const database = await getDatabase();
+  return database.getAllAsync('SELECT * FROM found_songs ORDER BY found_at DESC');
+};
+
+export const deleteFoundSong = async (id) => {
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM found_songs WHERE id = ?', [id]);
+};
+
+export const clearFoundSongs = async () => {
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM found_songs');
 };

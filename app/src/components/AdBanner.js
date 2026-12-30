@@ -4,6 +4,7 @@ import { WebView } from 'react-native-webview';
 import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useRemoteSettings } from '../services/remoteSettings';
 
 const { width } = Dimensions.get('window');
 
@@ -14,6 +15,10 @@ export default function AdBanner({ style }) {
   
   // 한국어일 때는 쿠팡 광고, 그 외에는 구글 애드몹
   const isKorean = currentLanguage === 'ko';
+
+  // 콘솔에서 화면 중간 광고를 끈 경우
+  const { ads } = useRemoteSettings();
+  if (!ads.inline) return null;
 
   if (isKorean) {
     // 모바일용 쿠팡파트너스 배너 - iframe 방식 (테두리 없음)

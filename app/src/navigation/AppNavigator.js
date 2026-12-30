@@ -9,6 +9,7 @@ import DownloadsScreen from '../screens/DownloadsScreen';
 import VideoSearchScreen from '../screens/VideoSearchScreen';
 import MusicRecognitionScreen from '../screens/MusicRecognitionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import FoundSongsScreen from '../screens/FoundSongsScreen';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
@@ -199,6 +200,10 @@ export default function AppNavigator({ initialUrl }) {
         <Stack.Screen 
           name="Settings" 
           component={SettingsScreen}
+        />
+        <Stack.Screen 
+          name="FoundSongs" 
+          component={FoundSongsScreen}
         />
       </Stack.Navigator>
     </NavigationContainer>

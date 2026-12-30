@@ -24,8 +24,11 @@ import { Screen, AppHeader, IconButton, PillButton, GlowRing, SoundBars } from '
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { searchVideos } from '../services/downloadService';
-import { addFavorite, removeFavorite, isFavorite, getFavorites } from '../services/database';
+import { removeFavorite, isFavorite, getFavorites, addFoundSong, setFoundSongVideo } from '../services/database';
+import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { fetchWithFallback } from '../config/api';
+import { countUse, useRemoteSettings } from '../services/remoteSettings';
+import NoticeBand from '../components/NoticeBand';
 import ACRCloudModule from '../modules/ACRCloudModule';
 import ShazamModule from '../modules/ShazamModule';
 import { 
@@ -36,9 +39,16 @@ import {
 } from '../services/notifications';
 import { texts } from '../locales/current';
 
+// 찾은 노래를 목록에 쌓는다. 실패해도 노래 찾기는 그대로 된다
+const keepFoundSong = (song) => addFoundSong(song).catch((e) => {
+  console.warn('[MusicRecognitionScreen] addFoundSong', e?.message || e);
+  return null;
+});
+
 export default function MusicRecognitionScreen({ navigation }) {
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage];
+  const adEvery = useRemoteSettings().ads.listEvery;
   const [isRecognizing, setIsRecognizing] = useState(false);
   const [recognitionResult, setRecognitionResult] = useState(null);
   const [youtubeResults, setYoutubeResults] = useState([]);
@@ -226,6 +236,8 @@ export default function MusicRecognitionScreen({ navigation }) {
           setIsRecognizing(false);
           setRecognitionResult(newResult);
           setRecognitionError(null); // 인식 성공 시 에러 메시지 초기화
+          const foundSong = keepFoundSong(newResult);
+          countUse('find-ok');
           
           console.log('[MusicRecognitionScreen] ✅ State updated - UI should refresh now');
           
@@ -266,10 +278,10 @@ export default function MusicRecognitionScreen({ navigation }) {
           // YouTube에서 검색 (샤잠처럼 자동으로 검색 결과 표시)
           if (result.title && result.artist) {
             console.log('[MusicRecognitionScreen] 🔍 Searching YouTube:', result.title, result.artist);
-            searchOnYouTube(result.title, result.artist);
+            searchOnYouTube(result.title, result.artist, foundSong);
           } else if (result.title) {
             console.log('[MusicRecognitionScreen] 🔍 Searching YouTube (title only):', result.title);
-            searchOnYouTube(result.title, '');
+            searchOnYouTube(result.title, '', foundSong);
           } else {
             console.warn('[MusicRecognitionScreen] ⚠️ No title or artist, skipping YouTube search');
           }
@@ -332,6 +344,7 @@ export default function MusicRecognitionScreen({ navigation }) {
           
           // 화면에 에러 메시지 표시 (Alert 대신)
           setRecognitionError(errorMessage);
+          countUse('find-fail');
           
           // 알림 발송 (백그라운드에서도 알림 받을 수 있도록)
           sendRecognitionFailedNotification(errorMessage);
@@ -672,6 +685,7 @@ export default function MusicRecognitionScreen({ navigation }) {
 
   // 음악 인식 시작
   const startRecognition = async () => {
+    countUse('find-start');
     try {
       console.log('[MusicRecognitionScreen] 🎵 Starting music recognition...');
       console.log('[MusicRecognitionScreen] ========================================');
@@ -797,6 +811,8 @@ export default function MusicRecognitionScreen({ navigation }) {
             setIsRecognizing(false);
             setRecognitionResult(newResult);
             setRecognitionError(null);
+            const foundSong = keepFoundSong(newResult);
+            countUse('find-ok');
             if (ACRCloudModule?.stopRecognizing) ACRCloudModule.stopRecognizing().catch(() => {});
             if (Platform.OS === 'android') {
               try {
@@ -805,7 +821,7 @@ export default function MusicRecognitionScreen({ navigation }) {
               } catch (_) {}
             }
             sendRecognitionNotification(newResult.title, newResult.artist, newResult);
-            if (result?.title) searchOnYouTube(result.title, result?.artist || '');
+            if (result?.title) searchOnYouTube(result.title, result?.artist || '', foundSong);
           };
 
           let resolveShazamWait = null;
@@ -920,6 +936,7 @@ export default function MusicRecognitionScreen({ navigation }) {
           if (!recognitionResultRef.current) {
             const errorMessage = texts().musicRecognitionFailed;
             setRecognitionError(errorMessage);
+            countUse('find-fail');
             sendRecognitionFailedNotification(errorMessage);
           }
         }, 25000); // 25초로 설정 (인식 결과를 받으면 자동 중지되므로)
@@ -1005,7 +1022,8 @@ export default function MusicRecognitionScreen({ navigation }) {
   };
 
   // YouTube에서 검색 (샤잠처럼 자동으로 검색)
-  const searchOnYouTube = async (title, artist) => {
+  // foundSong: 방금 '내가 찾은 노래'에 쌓은 줄의 번호(Promise). 찾은 영상을 거기에 붙인다
+  const searchOnYouTube = async (title, artist, foundSong = null) => {
     try {
       console.log('[MusicRecognitionScreen] 🔍 Starting YouTube search...');
       console.log('[MusicRecognitionScreen] 🔍 Search query:', `${title} ${artist}`.trim());
@@ -1018,6 +1036,9 @@ export default function MusicRecognitionScreen({ navigation }) {
       console.log('[MusicRecognitionScreen] ✅ YouTube search completed');
       console.log('[MusicRecognitionScreen] 📝 Results count:', results.length);
       setYoutubeResults(results);
+      if (foundSong && results[0]) {
+        foundSong.then((id) => id && setFoundSongVideo(id, results[0])).catch(() => {});
+      }
       
       if (results.length === 0) {
         console.warn('[MusicRecognitionScreen] ⚠️ No YouTube results found');
@@ -1043,7 +1064,9 @@ export default function MusicRecognitionScreen({ navigation }) {
       }
     };
     loadFavorites();
-  }, []);
+    // 다른 화면에서 찜을 바꾸고 돌아와도 별표가 맞게
+    return navigation.addListener('focus', loadFavorites);
+  }, [navigation]);
 
   // 유튜브에서 재생
   const handleOpenVideo = async (item) => {
@@ -1078,7 +1101,7 @@ export default function MusicRecognitionScreen({ navigation }) {
         console.log('[MusicRecognitionScreen] Favorite removed:', item.id);
       } else {
         // 즐겨찾기 추가
-        await addFavorite({
+        const saved = await addFavoriteWithGroup({
           id: item.id,
           title: item.title,
           url: `https://www.youtube.com/watch?v=${item.id}`,
@@ -1086,6 +1109,7 @@ export default function MusicRecognitionScreen({ navigation }) {
           author: item.author,
           authorUrl: item.authorUrl || '',
         });
+        if (!saved) return;
         setFavorites(prev => new Set(prev).add(item.id));
         console.log('[MusicRecognitionScreen] Favorite added:', item.id);
       }
@@ -1095,8 +1119,8 @@ export default function MusicRecognitionScreen({ navigation }) {
     }
   };
 
-  // YouTube 결과에서 다운로드
-  const handleDownload = (item, isVideo) => {
+  // 자세히 보기: 저장할 수 있는 '저장' 탭으로 보낸다
+  const handleViewDetails = (item) => {
     navigation.navigate('Search', {
       url: `https://www.youtube.com/watch?v=${item.id}`,
       timestamp: Date.now(),
@@ -1109,6 +1133,12 @@ export default function MusicRecognitionScreen({ navigation }) {
     setRecognitionResult(null);
     setYoutubeResults([]);
     setRecognitionError(null);
+  };
+
+  // 듣는 중에 직접 중지
+  const handleStopPress = () => {
+    countUse('find-stop');
+    stopRecognition();
   };
 
   const findAgain = () => {
@@ -1146,6 +1176,7 @@ export default function MusicRecognitionScreen({ navigation }) {
       )}
 
       <ScrollView ref={scrollRef} style={styles.content} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={true}>
+        {!showResult && !isRecognizing && <NoticeBand />}
         {/* 큰 원: 누르면 듣기 시작, 듣는 중에 누르면 중지 */}
         {!showResult && (
           <View style={styles.recognitionArea}>
@@ -1156,7 +1187,7 @@ export default function MusicRecognitionScreen({ navigation }) {
                   <Animated.View key={i} pointerEvents="none" style={[styles.pulseCircle, { transform: [{ scale }], opacity }]} />
                 ))}
                 <TouchableOpacity
-                  onPress={isRecognizing ? stopRecognition : startRecognition}
+                  onPress={isRecognizing ? handleStopPress : startRecognition}
                   disabled={loadingYoutube}
                   activeOpacity={0.9}
                   accessibilityRole="button"
@@ -1180,8 +1211,10 @@ export default function MusicRecognitionScreen({ navigation }) {
             <Text style={styles.recognitionHint}>{isRecognizing ? t.musicRecognitionListeningHint : t.findSongHint}</Text>
 
             {isRecognizing ? (
-              <PillButton title={t.stopListening} onPress={stopRecognition} style={styles.stopButton} />
-            ) : (
+              <PillButton title={t.stopListening} onPress={handleStopPress} style={styles.stopButton} />
+            ) : !recognitionError && (
+              <>
+              <PillButton small icon="list" title={t.foundSongs} style={styles.foundButton} onPress={() => navigation.navigate('FoundSongs')} />
               <TouchableOpacity
                 style={styles.permissionButton}
                 onPress={async () => {
@@ -1208,6 +1241,7 @@ export default function MusicRecognitionScreen({ navigation }) {
                   {(t.musicRecognitionCheckPermission || '').replace(/^🔍\s*/, '')}
                 </Text>
               </TouchableOpacity>
+              </>
             )}
           </View>
         )}
@@ -1286,8 +1320,8 @@ export default function MusicRecognitionScreen({ navigation }) {
                     onPress={() => handleAddFavorite(item)}
                   />
                 </TouchableOpacity>
-                {/* 3개마다 쿠팡 광고 삽입 */}
-                {(index + 1) % 3 === 0 && (
+                {/* 콘솔에서 정한 개수마다 쿠팡 광고 삽입 */}
+                {(index + 1) % adEvery === 0 && (
                   <AdBanner style={{ marginTop: 12, marginBottom: 12, paddingHorizontal: 0 }} />
                 )}
               </React.Fragment>
@@ -1339,6 +1373,7 @@ const styles = StyleSheet.create({
   seconds: { fontSize: 76, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   recognitionText: { marginTop: 40, fontSize: 24, fontWeight: '700', color: C.text, textAlign: 'center' },
   recognitionHint: { marginTop: 6, fontSize: 15, lineHeight: 22, color: C.sub, textAlign: 'center' },
+  foundButton: { alignSelf: 'center', minWidth: 200, marginTop: 20 },
   permissionButton: { height: 44, marginTop: 16, paddingHorizontal: 18, justifyContent: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 22, backgroundColor: C.card },
   permissionButtonText: { fontSize: 14, fontWeight: '600', color: C.accent },
   stopButton: { alignSelf: 'stretch', marginTop: 28 },

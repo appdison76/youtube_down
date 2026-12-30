@@ -12,7 +12,6 @@ import {
   Linking,
   Alert,
   AppState,
-  Modal,
   Animated,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -22,9 +21,11 @@ import FileActions from '../components/FileActions';
 import { C } from '../theme';
 import { Screen, AppHeader, IconButton, PillButton, GlowRing } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
+import { showSaveToast } from '../components/SaveToast';
+import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { translations } from '../locales/translations';
-import { addFavorite, removeFavorite, isFavorite, initDatabase } from '../services/database';
-import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, saveFileToDevice, getFileInfo, sanitizeFileName, getDownloadedFiles, cleanupIncompleteFiles, getVideoInfo, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
+import { removeFavorite, isFavorite, initDatabase } from '../services/database';
+import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, saveFileToDevice, sanitizeFileName, getDownloadedFiles, cleanupIncompleteFiles, getVideoInfo, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import MediaStoreModule from '../modules/MediaStoreModule';
@@ -62,35 +63,29 @@ export default function SearchScreen({ navigation, route }) {
   const [downloading, setDownloading] = useState({}); // 다운로드 중인 항목 { videoId: { type: 'video'|'audio', progress: 0-1 } }
   const [downloadedFiles, setDownloadedFiles] = useState([]); // 다운로드한 파일 목록
   const [thumbnailCachePaths, setThumbnailCachePaths] = useState({}); // videoId -> cache path
-  const [customAlert, setCustomAlert] = useState({ visible: false, title: '', message: '', subMessage: '', onConfirm: null });
   const textInputRef = useRef(null);
   const lastProcessedUrl = useRef(null);
   const pulseAnim = useRef(new Animated.Value(1)).current; // 비디오 아이콘 펄스 애니메이션
   
-  // ✅ 커스텀 Alert 함수 (빨간 글씨 안내 메시지 포함)
-  const showDownloadAlert = (hasExistingFile, isVideo = true) => {
-    if (hasExistingFile) {
-      // 커스텀 모달로 표시
-      setCustomAlert({
-        visible: true,
-        title: t.notice,
-        message: isVideo 
-          ? t.videoSaveStarted
-          : t.musicSaveStarted,
-        subMessage: t.resaveHint,
-        onConfirm: () => {
-          setCustomAlert({ visible: false, title: '', message: '', subMessage: '', onConfirm: null });
-        }
-      });
-    } else {
-      // 기본 Alert 사용
-      Alert.alert(
-        t.notice,
-        isVideo 
-          ? t.videoSaveStarted
-          : t.musicSaveStarted
-      );
-    }
+  // 저장을 시작했다는 작은 알림 (이미 있는 파일이면 재저장 안내도 함께)
+  const showDownloadAlert = (hasExistingFile, title) => {
+    showSaveToast({ title: t.saveStartedShort, message: hasExistingFile ? t.resaveHint : title, ms: hasExistingFile ? 6000 : 3000 });
+  };
+
+  // 저장이 끝났다는 알림
+  const showSavedToast = (item, fileUri, fileName, isVideo) => {
+    const file = { fileUri, fileName, isVideo, videoId: item.id };
+    showSaveToast({
+      title: t.savedShort,
+      message: item.title,
+      done: true,
+      ms: 10000,
+      actions: [
+        { title: t.saveToPhone, onPress: () => handleResaveFile(file) },
+        { title: t.shareButton, onPress: () => shareDownloadedFile(fileUri, fileName, isVideo, item.id) },
+        { title: isVideo ? t.watchNow : t.listenNow, primary: true, onPress: () => handlePlayFile(file) },
+      ],
+    });
   };
   
   // 앱 시작 시 입력 필드 초기화 (혹시 모를 기본값 제거)
@@ -572,7 +567,7 @@ export default function SearchScreen({ navigation, route }) {
         console.log('[SearchScreen] Favorite removed:', item.id);
       } else {
         // 즐겨찾기 추가
-        await addFavorite({
+        const saved = await addFavoriteWithGroup({
           id: item.id,
           title: item.title,
           url: item.url,
@@ -580,6 +575,7 @@ export default function SearchScreen({ navigation, route }) {
           author: item.author,
           authorUrl: item.authorUrl,
         });
+        if (!saved) return;
         setFavorites(prev => new Set(prev).add(item.id));
         console.log('[SearchScreen] Favorite added:', item.id);
       }
@@ -626,7 +622,7 @@ export default function SearchScreen({ navigation, route }) {
       setDownloading(prev => ({ ...prev, [item.id]: { type: 'video', progress: 0 } }));
       
       // 새로 다운로드 (영상받기 또는 다시받기)
-      showDownloadAlert(!!existingFile, true);
+      showDownloadAlert(!!existingFile, item.title);
       const downloadResult = await downloadVideo(
           item.url,
           item.title,
@@ -669,33 +665,7 @@ export default function SearchScreen({ navigation, route }) {
       // 다운로드한 파일 목록 새로고침
       loadDownloadedFiles();
       
-      // 파일 정보 확인
-      const fileInfo = await getFileInfo(fileUri);
-      const fileSizeText = fileInfo?.size ? `(${(fileInfo.size / (1024 * 1024)).toFixed(2)} MB)` : '';
-      
-      Alert.alert(
-        t.saveComplete,
-        `${t.videoSaveComplete} ${fileSizeText}`,
-        [
-          { text: t.cancel, style: 'cancel' },
-          {
-            text: t.saveButton,
-            onPress: async () => {
-              try {
-                await saveFileToDevice(fileUri, fileName, true, item.id);
-                Alert.alert(t.notice, t.videoSavedToGallery);
-              } catch (error) {
-                console.error('[SearchScreen] Error saving file:', error);
-                Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
-              }
-            }
-          },
-          {
-            text: t.shareButton,
-            onPress: () => shareDownloadedFile(fileUri, fileName, true, item.id)
-          }
-        ]
-      );
+      showSavedToast(item, fileUri, fileName, true);
     } catch (error) {
       console.error('[SearchScreen] Error downloading video:', error);
       // 에러 발생 시 무조건 상태 초기화
@@ -799,7 +769,7 @@ export default function SearchScreen({ navigation, route }) {
       setDownloading(prev => ({ ...prev, [item.id]: { type: 'audio', progress: 0 } }));
       
       // 새로 다운로드 (음악받기 또는 다시받기)
-      showDownloadAlert(!!existingFile, false);
+      showDownloadAlert(!!existingFile, item.title);
       const downloadResult = await downloadAudio(
           item.url,
           item.title,
@@ -842,33 +812,7 @@ export default function SearchScreen({ navigation, route }) {
       // 다운로드한 파일 목록 새로고침
       loadDownloadedFiles();
       
-      // 파일 정보 확인
-      const fileInfo = await getFileInfo(fileUri);
-      const fileSizeText = fileInfo?.size ? `(${(fileInfo.size / (1024 * 1024)).toFixed(2)} MB)` : '';
-      
-      Alert.alert(
-        t.saveComplete,
-        `${t.musicSaveComplete} ${fileSizeText}`,
-        [
-          { text: t.cancel, style: 'cancel' },
-          {
-            text: t.saveButton,
-            onPress: async () => {
-              try {
-                await saveFileToDevice(fileUri, fileName, false, item.id);
-                Alert.alert(t.notice, t.musicSavedToApp);
-              } catch (error) {
-                console.error('[SearchScreen] Error saving file:', error);
-                Alert.alert(t.error, (currentLanguage === 'ko' && error.message) || t.saveFileError);
-              }
-            }
-          },
-          {
-            text: t.shareButton,
-            onPress: () => shareDownloadedFile(fileUri, fileName, false, item.id)
-          }
-        ]
-      );
+      showSavedToast(item, fileUri, fileName, false);
     } catch (error) {
       console.error('[SearchScreen] Error downloading audio:', error);
       // 에러 발생 시 무조건 상태 초기화
@@ -1533,37 +1477,6 @@ export default function SearchScreen({ navigation, route }) {
           />
         )}
       </View>
-
-      {/* ✅ 안내 창 (다시 저장 안내 포함) */}
-      <Modal
-        visible={customAlert.visible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => {
-          setCustomAlert({ visible: false, title: '', message: '', subMessage: '', onConfirm: null });
-        }}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{customAlert.title}</Text>
-            <Text style={styles.modalMessage}>{customAlert.message}</Text>
-            {customAlert.subMessage ? <Text style={styles.modalSubMessage}>{customAlert.subMessage}</Text> : null}
-            <PillButton
-              primary
-              small
-              title={t.ok}
-              style={{ marginTop: 18 }}
-              onPress={() => {
-                if (customAlert.onConfirm) {
-                  customAlert.onConfirm();
-                } else {
-                  setCustomAlert({ visible: false, title: '', message: '', subMessage: '', onConfirm: null });
-                }
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
     </Screen>
   );
 }
@@ -1616,9 +1529,4 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: 4, backgroundColor: C.fill },
   progressSize: { marginTop: 8, fontSize: 12, color: C.sub },
   // 안내 창
-  modalOverlay: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)' },
-  modalContent: { width: '100%', maxWidth: 400, padding: 22, borderWidth: 1, borderColor: C.line, borderRadius: 20, backgroundColor: C.cardAlt },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 10 },
-  modalMessage: { fontSize: 15, lineHeight: 22, color: C.text },
-  modalSubMessage: { marginTop: 10, fontSize: 13, lineHeight: 19, color: C.danger },
 });

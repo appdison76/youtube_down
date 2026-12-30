@@ -17,11 +17,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { searchVideos, getAutocomplete } from '../services/downloadService';
-import { addFavorite, removeFavorite, isFavorite, initDatabase } from '../services/database';
+import { removeFavorite, isFavorite, initDatabase } from '../services/database';
 import AdBanner from '../components/AdBanner';
 import { C } from '../theme';
 import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import { useLanguage } from '../contexts/LanguageContext';
+import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { translations } from '../locales/translations';
 
 // 검색 이력 저장 키
@@ -327,7 +328,7 @@ export default function VideoSearchScreen({ navigation, route }) {
         });
         console.log('[VideoSearchScreen] Favorite removed:', item.id);
       } else {
-        await addFavorite({
+        const saved = await addFavoriteWithGroup({
           id: item.id,
           title: item.title,
           url: item.url,
@@ -335,6 +336,7 @@ export default function VideoSearchScreen({ navigation, route }) {
           author: item.author,
           authorUrl: item.authorUrl,
         });
+        if (!saved) return;
         setFavorites(prev => new Set(prev).add(item.id));
         console.log('[VideoSearchScreen] Favorite added:', item.id);
       }
