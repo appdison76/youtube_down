@@ -23,6 +23,7 @@ import {
   updatePinName,
   createPin,
 } from '../services/database';
+import { noteUse } from '../services/usage';
 import { deleteThumbnailCacheIfUnused } from '../services/downloadService';
 import AdBanner from '../components/AdBanner';
 import PinManagerModal from '../components/PinManagerModal';
@@ -344,6 +345,7 @@ export default function FavoritesScreen({ navigation }) {
 
   // 검색 화면과 동일: 유튜브 앱(또는 웹)으로 재생
   const openVideo = useCallback(async (item) => {
+    noteUse('listen');
     if (!item.url) {
       Alert.alert(t.error, t.videoUrlNotFound);
       return;

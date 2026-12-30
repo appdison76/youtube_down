@@ -9,6 +9,7 @@ import SaveToast from './src/components/SaveToast';
 import { initDatabase } from './src/services/database';
 import { startRemoteSettings } from './src/services/remoteSettings';
 import { checkUpdate } from './src/services/updateCheck';
+import { startUsage } from './src/services/usage';
 import { LanguageProvider } from './src/contexts/LanguageContext';
 
 // YouTube URL인지 확인하는 함수
@@ -57,6 +58,8 @@ export default function App() {
       console.log('[App] ShareUrlModule present?', !!ShareUrlMod);
     }
   }, []);
+
+  useEffect(startUsage, []); // 사용 통계
 
   // 데이터베이스 초기화
   useEffect(() => {

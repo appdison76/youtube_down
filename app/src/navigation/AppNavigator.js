@@ -14,6 +14,7 @@ import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
+import { noteUse } from '../services/usage';
 
 const navTheme = {
   ...DarkTheme,
@@ -164,6 +165,7 @@ export default function AppNavigator({ initialUrl }) {
           urlToNavigate = normalizeYoutubeNavigationUrl(urlToNavigate);
           console.log('[AppNavigator] 정규화된 URL:', urlToNavigate);
           
+          noteUse('link'); // 다른 앱에서 공유한 링크
           // 강제로 네비게이션 (항상 새로운 파라미터로 업데이트)
           const newTimestamp = Date.now();
           const newParams = { url: urlToNavigate, timestamp: newTimestamp, forceUpdate: true };

@@ -9,6 +9,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { searchVideos } from '../services/downloadService';
 import { getFoundSongs, setFoundSongVideo, deleteFoundSong, clearFoundSongs, getFavorites, removeFavorite } from '../services/database';
+import { noteUse } from '../services/usage';
 
 const LOCALES = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
 const videoUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -71,7 +72,10 @@ export default function FoundSongsScreen({ navigation }) {
     }
   };
 
+  useEffect(() => noteUse('list'), []);
+
   const play = async (song) => {
+    noteUse('listen');
     try {
       const ready = await withVideo(song);
       if (ready) await Linking.openURL(videoUrl(ready.video_id));

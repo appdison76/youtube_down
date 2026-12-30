@@ -18,6 +18,7 @@ import { Screen, AppHeader, PillButton } from '../components/ui';
 import { translations } from '../locales/translations';
 import AdBanner from '../components/AdBanner';
 import { exportData, pickAndImport } from '../services/exportImportService';
+import { noteUse } from '../services/usage';
 
 // 설정 화면 전용 언어별 fallback (translations 로드 문제 시 사용)
 const SETTINGS_FALLBACK = {
@@ -52,6 +53,7 @@ export default function SettingsScreen({ navigation }) {
     setExportImportLoading(true);
     try {
       const result = await exportData();
+      if (result.success) noteUse('backup');
       // shareAsync는 공유창을 뒤로가기로 닫아도 resolve하므로, 성공 알림은 띄우지 않음
       if (!result.success && result.error) {
         Alert.alert(t.error ?? '오류', result.error);

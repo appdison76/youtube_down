@@ -25,6 +25,7 @@ import { showSaveToast } from '../components/SaveToast';
 import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { translations } from '../locales/translations';
 import { removeFavorite, isFavorite, initDatabase } from '../services/database';
+import { noteUse } from '../services/usage';
 import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, saveFileToDevice, sanitizeFileName, getDownloadedFiles, cleanupIncompleteFiles, getVideoInfo, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -529,6 +530,7 @@ export default function SearchScreen({ navigation, route }) {
 
   const handleSearch = () => {
     if (query.trim() === '') return;
+    noteUse('link');
     handleSearchWithUrl(query);
   };
 
@@ -542,6 +544,7 @@ export default function SearchScreen({ navigation, route }) {
       }
       setQuery(trimmed);
       if (/(youtube\.com|youtu\.be)/i.test(trimmed)) {
+        noteUse('link');
         setTimeout(() => handleSearchWithUrl(trimmed), 50);
       } else {
         textInputRef.current?.focus();
@@ -665,6 +668,7 @@ export default function SearchScreen({ navigation, route }) {
       // 다운로드한 파일 목록 새로고침
       loadDownloadedFiles();
       
+      noteUse('video');
       showSavedToast(item, fileUri, fileName, true);
     } catch (error) {
       console.error('[SearchScreen] Error downloading video:', error);
@@ -812,6 +816,7 @@ export default function SearchScreen({ navigation, route }) {
       // 다운로드한 파일 목록 새로고침
       loadDownloadedFiles();
       
+      noteUse('audio');
       showSavedToast(item, fileUri, fileName, false);
     } catch (error) {
       console.error('[SearchScreen] Error downloading audio:', error);
@@ -880,6 +885,7 @@ export default function SearchScreen({ navigation, route }) {
   };
 
   const handleOpenVideo = async (item) => {
+    noteUse('listen');
     if (!item.url) {
       Alert.alert(t.error, t.videoUrlNotFound);
       return;
@@ -904,6 +910,7 @@ export default function SearchScreen({ navigation, route }) {
 
   // 다운로드한 파일 재생 (외부 플레이어로 열기)
   const handlePlayFile = async (file) => {
+    noteUse('play');
     try {
       if (Platform.OS === 'android') {
         let contentUri = null;

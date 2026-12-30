@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  * 앱을 켤 때 한 번 받아 폰에 남겨 둔다. 서버가 안 되면 마지막에 받은 값, 그것도 없으면 아래 기본값을 쓴다.
  */
 export const APP_CLIENT = 'pro';
-const BASE = 'https://modubookmark.com/v1/apps/melody';
+export const BASE = 'https://modubookmark.com/v1/apps/melody';
 const SAVED_KEY = '@remote:settings';
 const DISMISSED_KEY = '@remote:noticeDismissed';
 const TIMEOUT_MS = 6000;
@@ -116,21 +116,4 @@ export const useNotice = (language) => {
 export const dismissNotice = (id) => {
   update({ dismissed: id });
   AsyncStorage.setItem(DISMISSED_KEY, id).catch(() => {});
-};
-
-/**
- * 노래 찾기를 몇 번 했는지 횟수만 센다. 노래 제목, 검색어 같은 내용은 보내지 않는다.
- * name: find-start(누름) · find-ok(찾음) · find-fail(못 찾음) · find-stop(직접 중지)
- * 한 번 누른 것은 찾음, 못 찾음, 중지 가운데 하나로만 센다.
- */
-let searching = false;
-export const countUse = (name) => {
-  const isStart = name === 'find-start';
-  if (!isStart && !searching) return;
-  searching = isStart;
-  fetch(`${BASE}/count`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client: APP_CLIENT, name }),
-  }).catch(() => {});
 };

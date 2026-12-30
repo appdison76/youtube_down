@@ -27,7 +27,8 @@ import { searchVideos } from '../services/downloadService';
 import { removeFavorite, isFavorite, getFavorites, addFoundSong, setFoundSongVideo } from '../services/database';
 import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { fetchWithFallback } from '../config/api';
-import { countUse, useRemoteSettings } from '../services/remoteSettings';
+import { useRemoteSettings } from '../services/remoteSettings';
+import { countUse, noteUse } from '../services/usage';
 import { setListening } from '../services/updateCheck';
 import NoticeBand from '../components/NoticeBand';
 import ACRCloudModule from '../modules/ACRCloudModule';
@@ -239,7 +240,7 @@ export default function MusicRecognitionScreen({ navigation }) {
           setRecognitionResult(newResult);
           setRecognitionError(null); // 인식 성공 시 에러 메시지 초기화
           const foundSong = keepFoundSong(newResult);
-          countUse('find-ok');
+          countUse('find-ok', newResult.similar);
           
           console.log('[MusicRecognitionScreen] ✅ State updated - UI should refresh now');
           
@@ -1094,6 +1095,7 @@ export default function MusicRecognitionScreen({ navigation }) {
 
   // 유튜브에서 재생
   const handleOpenVideo = async (item) => {
+    noteUse('listen');
     try {
       const videoUrl = `https://www.youtube.com/watch?v=${item.id}`;
       console.log('[MusicRecognitionScreen] Opening video URL:', videoUrl);

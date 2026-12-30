@@ -7,6 +7,7 @@ import { PillButton } from './ui';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { addFavorite, assignPinToFavorite, createPin, getPins } from '../services/database';
+import { noteUse } from '../services/usage';
 
 let openSheet = null;
 
@@ -16,7 +17,10 @@ let openSheet = null;
  */
 export const addFavoriteWithGroup = (video) => {
   if (openSheet) return openSheet(video);
-  return addFavorite(video).then(() => true);
+  return addFavorite(video).then(() => {
+    noteUse('fav');
+    return true;
+  });
 };
 
 /** 앱 맨 위에 한 번만 놓는다 */
@@ -73,6 +77,7 @@ export default function FavoriteGroupSheet() {
     try {
       const ids = withGroup ? await makeGroup() : [];
       await addFavorite(video);
+      noteUse('fav');
       await assignPinToFavorite(video.id, ids.map((id) => ({ pin_id: id })));
       finish('resolve', true);
     } catch (error) {

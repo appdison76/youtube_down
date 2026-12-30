@@ -28,6 +28,7 @@ import MiniPlayer from '../components/MiniPlayer';
 import PinManagerModal from '../components/PinManagerModal';
 import PinSelectorModal from '../components/PinSelectorModal';
 import { getDownloadedFiles, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
+import { noteUse } from '../services/usage';
 import { shareDownloadedFile, saveFileToDevice } from '../services/downloadService';
 import { getPlaylists, createPlaylist, updatePlaylist, deletePlaylist, assignFileToPlaylist, getPlaylistsForFile } from '../services/playlistService';
 import MediaStoreModule from '../modules/MediaStoreModule';
@@ -334,6 +335,7 @@ export default function DownloadsScreen({ navigation }) {
 
   // ✅ 오디오 파일 재생
   const playAudioFile = async (file, index) => {
+    noteUse('play');
     const previousFileIndex = currentIndex;
     const previousFile = playlist[previousFileIndex];
     
@@ -1046,6 +1048,7 @@ export default function DownloadsScreen({ navigation }) {
 
   // 다운로드한 파일 재생 (외부 플레이어로 열기)
   const handlePlayFile = async (file) => {
+    noteUse('play');
     try {
       if (Platform.OS === 'android') {
         let contentUri = null;
@@ -1135,6 +1138,7 @@ export default function DownloadsScreen({ navigation }) {
   const handlePlaylistCreate = async (playlistName) => {
     try {
       await createPlaylist(playlistName);
+      noteUse('playlist');
       await loadPlaylists();
       Alert.alert(t.complete, t.playlistGroupCreated);
     } catch (error) {
@@ -1224,6 +1228,7 @@ export default function DownloadsScreen({ navigation }) {
     try {
       // 플레이리스트 생성
       const playlistId = await createPlaylist(playlistName);
+      noteUse('playlist');
       
       // 선택된 플레이리스트 목록에 추가
       setSelectedPlaylistIds(prev => [...prev, playlistId]);

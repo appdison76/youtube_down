@@ -1,3 +1,4 @@
+import { noteUse } from './usage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
@@ -296,6 +297,7 @@ export const getVideoInfo = async (url) => {
 
 // 파일 공유
 export const shareDownloadedFile = async (fileUri, fileName, isVideo, videoId = null) => {
+  noteUse('share');
   try {
     // videoId가 있으면 외부 저장소에서 파일 찾기 시도
     if (videoId && Platform.OS === 'android' && MediaStoreModule && typeof MediaStoreModule.getContentUriByVideoId === 'function') {
