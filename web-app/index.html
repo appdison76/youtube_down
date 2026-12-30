@@ -45,7 +45,7 @@
     <style>html{background:#090911}</style>
     <!-- 캐시 무효화: CSS/JS 수정 후 아래 v= 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨).
          이 주소를 스크립트로 바꾸지 말 것: 꾸밈을 기다리지 않아 글자만 먼저 보이게 됨 -->
-    <link rel="stylesheet" href="css/styles.css?v=18" id="link-css">
+    <link rel="stylesheet" href="css/styles.css?v=19" id="link-css">
     <link rel="manifest" href="manifest.json" id="link-manifest">
     <script>
         window.CACHE_V = document.getElementById('link-css').getAttribute('href').split('v=')[1];
@@ -69,6 +69,11 @@
     <main>
         <!-- 듣기: data-state = idle | listening | finding | error | result -->
         <section id="recognition-page" class="page" data-state="idle">
+            <!-- 콘솔에서 켜는 공지 한 줄 (usage.js showNotice) -->
+            <div id="notice" class="notice" hidden>
+                <button type="button" id="notice-text" class="notice-text"></button>
+                <button type="button" id="notice-close" class="icon-btn" aria-label="공지 닫기" data-icon="close"></button>
+            </div>
             <div class="listen-view">
                 <div class="orb">
                     <div class="ring"></div>
@@ -205,7 +210,7 @@
     <div id="toast" class="toast" role="status" hidden></div>
 
     <script>
-        (function(){ ['indexeddb','api','ui','recognition','search','library','app'].forEach(function (n) {
+        (function(){ ['indexeddb','api','ui','usage','recognition','search','library','app'].forEach(function (n) {
             document.write('<script src="js/' + n + '.js?v=' + window.CACHE_V + '"><\/script>');
         }); })();
     </script>

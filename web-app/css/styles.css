@@ -70,7 +70,7 @@ main { padding-bottom: calc(var(--tabs-h) + 32px); }
 @keyframes beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 @keyframes turn { to { transform: rotate(360deg); } }
 .home-extra { display: flex; flex-direction: column; gap: 24px; margin-top: 32px; }
-#recognition-page:not([data-state="idle"], [data-state="error"]) .home-extra,
+#recognition-page:not([data-state="idle"], [data-state="error"]) :is(.home-extra, .notice),
 #recognition-page:not([data-state="result"]) .result-view,
 #recognition-page[data-state="result"] .listen-view { display: none; }
 body.is-busy .tabs, body.is-busy .app-header { visibility: hidden; }
@@ -82,6 +82,12 @@ body.is-busy .tabs, body.is-busy .app-header { visibility: hidden; }
 .note { font-size: 13px; color: var(--sub); }
 .kakao-bar { display: block; width: calc(100% - 32px); max-width: 640px; margin: 4px auto 16px; padding: 12px 16px; border-radius: 16px; background: #FEE500; color: #191600; font-size: 14px; line-height: 1.5; text-align: center; }
 .kakao-bar[hidden] { display: none; }
+.notice { display: flex; align-items: center; margin: 4px 0 8px; border-radius: 16px; background: #2A1D52; }
+.notice-text { flex: 1; min-width: 0; min-height: 48px; padding: 10px 0 10px 16px; font-size: 14px; line-height: 1.5; text-align: left; color: var(--text); }
+.notice-text:disabled { cursor: default; }
+.notice-text:enabled::after { content: " ›"; color: var(--accent); font-weight: 700; }
+.notice .icon-btn { width: 48px; height: 48px; color: var(--sub); }
+.notice .icon { width: 18px; height: 18px; }
 .pro-banner { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 16px; border: 1px solid var(--line); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
 
 /* 찾은 노래 */

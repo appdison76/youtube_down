@@ -106,6 +106,7 @@ async function runSearch(text) {
     if (!q) return;
     const seq = ++searchSeq;
     const videoId = parseYoutubeId(q);
+    noteUse(videoId ? 'link' : 'search');
     searchInput.value = videoId ? watchUrl(videoId) : q; // 공유 문구가 섞인 링크는 주소만 남긴다
     searchInput.blur();
     searchClearBtn.hidden = false;

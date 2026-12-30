@@ -16,7 +16,7 @@ function placeAd() {
     const ad = document.querySelector('.ads-section');
     const page = document.querySelector('.page:not([hidden])');
     const slot = page.querySelector('.ad-slot');
-    ad.hidden = page.id === 'recognition-page' && page.dataset.state !== 'result';
+    ad.hidden = !adsOn || page.id === 'recognition-page' && page.dataset.state !== 'result';
     if (!ad.hidden && ad.parentNode !== slot) slot.append(ad);
 }
 
@@ -52,6 +52,7 @@ if (window.IN_APP_AUTO) setTimeout(window.openOutside, 300);
 // PRO 설치는 안드로이드 APK라 아이폰에서는 숨기고, 홈 화면 추가 안내를 대신 보여 준다
 const A2HS_KEY = 'webapp_a2hs_closed';
 $('pro-install-banner').hidden = isIOS;
+$('pro-install-banner').addEventListener('click', () => noteUse('install'));
 let a2hsClosed = false;
 try { a2hsClosed = localStorage.getItem(A2HS_KEY) === '1'; } catch (e) {}
 $('a2hs-card').hidden = !isIOS || isStandalone || a2hsClosed;
@@ -74,3 +75,4 @@ $('a2hs-close').addEventListener('click', () => {
         showPage(PAGES.includes(page) ? page : 'recognition');
     }
 })();
+loadConsoleSettings();

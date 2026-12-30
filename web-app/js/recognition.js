@@ -42,6 +42,7 @@ function cancelListening() {
     const s = session;
     session = null;
     if (s) {
+        countFind('stop');
         if (s.recorder && s.recorder.state !== 'inactive') s.recorder.stop();
         releaseMic(s);
     }
@@ -90,6 +91,7 @@ async function startListening() {
         }
         return;
     }
+    countFind('start');
     setListenState('listening', '듣고 있어요', '소리가 나는 쪽으로 휴대폰을 가까이 대 주세요');
     const endAt = Date.now() + LISTEN_SECONDS * 1000;
     const tick = () => {
@@ -139,6 +141,7 @@ async function identify(s) {
         } catch (e) { console.error('[듣기] YouTube 검색 실패:', e); }
         if (session !== s) return;
         session = null;
+        countFind('ok');
         const first = videos[0];
         currentSong = { title: song.title || '제목 없음', artist: song.artist || '', album: song.album || '', thumbnail: first ? first.thumbnail : '', videoId: first ? first.id : '', url: first ? first.url : '' };
         addHistory(currentSong).catch(e => console.error('[듣기] 기록 저장 실패:', e));
@@ -147,6 +150,7 @@ async function identify(s) {
         console.error('[듣기] 인식 실패:', e);
         if (session !== s) return;
         session = null;
+        countFind('fail');
         if (/404/.test(e.message)) showListenError('노래를 찾지 못했어요', '소리를 조금 더 키우고 다시 눌러 주세요');
         else showListenError('연결이 잘 안 돼요', '잠시 뒤 버튼을 다시 눌러 주세요');
     }

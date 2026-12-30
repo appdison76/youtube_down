@@ -102,6 +102,7 @@ async function toggleSaved(id) {
             const v = videoCache.get(id);
             if (!v) return;
             await addItem({ id, title: v.title, author: v.author, thumbnail: v.thumbnail, url: v.url, type: 'favorite' });
+            noteUse('fav');
             toast('보관함에 담았어요');
         }
         syncHearts(id, !before);
@@ -165,6 +166,7 @@ async function saveMedia(kind, id) {
     const timer = setInterval(update, 500);
     try {
         const file = await downloadMedia(kind, v.url, v.title || kind, { signal: job.signal, onProgress: (n) => { received = n; } });
+        noteUse(kind);
         if (isIOS) {
             // 아이폰은 누른 직후에만 저장 창을 열 수 있어, 다 받은 뒤 한 번 더 누르게 한다
             const canShare = navigator.canShare && navigator.canShare({ files: [file] });
@@ -189,6 +191,7 @@ async function saveMedia(kind, id) {
 window.addEventListener('beforeunload', (e) => { if (saving) e.preventDefault(); });
 
 async function shareLink(title, url) {
+    noteUse('share');
     if (navigator.share) {
         try { await navigator.share({ title, url }); } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요'); }
         return;
@@ -212,7 +215,7 @@ document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const { act, id } = el.dataset;
-    if (act === 'play') rememberVideo(videoCache.get(id));
+    if (act === 'play') { noteUse('listen'); rememberVideo(videoCache.get(id)); }
     else if (act === 'heart') toggleSaved(id);
     else if (act === 'video' || act === 'audio') saveMedia(act, id);
     else if (act === 'group') openGroupDialog(id);

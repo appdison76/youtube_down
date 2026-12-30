@@ -23,7 +23,7 @@ function renderSongs(el, songs, { removable = false } = {}) {
             <span class="row-text"><span class="row-title">${esc(s.title)}</span><span class="row-sub">${esc([s.artist, formatWhen(s.timestamp)].filter(Boolean).join(' · '))}</span></span>
         </button>
         <div class="row-actions">
-            ${s.url ? `<a class="icon-btn" style="color:inherit" href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="YouTube에서 듣기">${icon('play')}</a>` : ''}
+            ${s.url ? `<a class="icon-btn" style="color:inherit" data-act="play" href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="YouTube에서 듣기">${icon('play')}</a>` : ''}
             ${removable ? `<button type="button" class="icon-btn" data-remove-song="${s.id}" aria-label="기록에서 지우기">${icon('close')}</button>` : ''}
         </div>
     </div>`).join('');
@@ -39,6 +39,7 @@ async function loadLibrary() {
     const q = librarySearch.value.trim().toLowerCase();
     const match = (...f) => !q || f.some(t => decodeEntities(t).toLowerCase().includes(q));
     const saved = libraryView === 'saved';
+    if (!saved) noteUse('list');
     document.querySelectorAll('.segments button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === libraryView));
     $('group-chips').hidden = !saved;
     libraryFootBtn.hidden = true;
