@@ -14,7 +14,6 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.Promise
 import java.io.File
 import java.io.FileInputStream
-import java.io.OutputStream
 import java.net.URLDecoder
 
 class MediaStoreModule : Module() {
@@ -69,14 +68,14 @@ class MediaStoreModule : Module() {
       }
     }
 
-    AsyncFunction("saveToMediaStore") { fileUri: String, fileName: String, isVideo: Boolean, videoId: String?, promise: Promise ->
+    AsyncFunction("saveToMediaStore") { fileUri: String, fileName: String, isVideo: Boolean, videoId: String?, title: String?, artist: String?, promise: Promise ->
       try {
         val context = appContext.reactContext ?: return@AsyncFunction promise.reject("CONTEXT_ERROR", "React context is null", null)
         
         Log.d("MediaStoreModule", "Saving file: $fileUri, fileName: $fileName, isVideo: $isVideo, videoId: $videoId")
         
         // DISPLAY_NAME 끝에 videoId 추가 (검색용)
-        val displayNameWithVideoId = if (!videoId.isNullOrBlank()) {
+        val namedFile = if (!videoId.isNullOrBlank()) {
           // 파일 확장자 앞에 videoId 추가: "파일명_videoId.mp4"
           val lastDotIndex = fileName.lastIndexOf('.')
           if (lastDotIndex > 0) {
@@ -89,8 +88,6 @@ class MediaStoreModule : Module() {
         } else {
           fileName
         }
-        
-        Log.d("MediaStoreModule", "Display name with videoId: $displayNameWithVideoId")
         
         // 파일 URI를 실제 파일 경로로 변환
         val sourceFile = if (fileUri.startsWith("file://")) {
@@ -105,8 +102,13 @@ class MediaStoreModule : Module() {
         
         Log.d("MediaStoreModule", "Source file exists: ${sourceFile.absolutePath}, size: ${sourceFile.length()}")
         
+        // 속이 WebM 인 음악은 이름을 적을 수 있는 Ogg 로 옮겨 담는다
+        val asOgg = !isVideo && !title.isNullOrBlank() && OpusTagger.supports(sourceFile)
+        val displayNameWithVideoId = if (asOgg) "${namedFile.substringBeforeLast('.')}.ogg" else namedFile
+        Log.d("MediaStoreModule", "Display name with videoId: $displayNameWithVideoId")
+        
         // MIME 타입 결정
-        val mimeType = if (isVideo) {
+        val mimeType = if (asOgg) "audio/ogg" else if (isVideo) {
           when (fileName.substringAfterLast('.').lowercase()) {
             "mp4" -> "video/mp4"
             "mov" -> "video/quicktime"
@@ -164,29 +166,11 @@ class MediaStoreModule : Module() {
         
         // 파일 내용 복사
         try {
-          val inputStream = FileInputStream(sourceFile)
-          val outputStream: OutputStream? = resolver.openOutputStream(mediaUri)
-          
-          if (outputStream == null) {
-            inputStream.close()
-            resolver.delete(mediaUri, null, null)
-            return@AsyncFunction promise.reject("OUTPUT_STREAM_ERROR", "Failed to open output stream", null)
-          }
-          
-          val buffer = ByteArray(8192)
-          var bytesRead: Int
-          var totalBytes = 0L
-          
-          while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-            outputStream.write(buffer, 0, bytesRead)
-            totalBytes += bytesRead
-          }
-          
-          outputStream.flush()
-          outputStream.close()
-          inputStream.close()
-          
-          Log.d("MediaStoreModule", "File copied successfully. Total bytes: $totalBytes")
+          val open = { resolver.openOutputStream(mediaUri) ?: throw IllegalStateException("Failed to open output stream") }
+          // 다른 음악 앱에서도 제목과 가수가 보이도록 파일 안에 적어 넣는다. 못 적는 파일은 그대로 복사한다
+          val tagged = !isVideo && !title.isNullOrBlank() && !asOgg && Mp4Tagger.copyWithTags(sourceFile, title, artist ?: "", open)
+          if (asOgg) open().buffered().use { OpusTagger.copyWithTags(sourceFile, title!!, artist ?: "", it) }
+          else if (!tagged) open().use { out -> FileInputStream(sourceFile).use { it.copyTo(out) } }
           
           // MediaStore에 파일이 추가되었음을 알림
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -205,6 +189,59 @@ class MediaStoreModule : Module() {
         Log.e("MediaStoreModule", "Error saving to MediaStore", e)
           promise.reject("SAVE_ERROR", "Failed to save file: ${e.message}", e)
       }
+    }
+
+    // 폰에 있는 모든 음악. 벨소리, 알림음, 녹음은 뺀다
+    AsyncFunction("getPhoneMusic") {
+      val context = appContext.reactContext ?: throw IllegalStateException("React context is null")
+      val audio = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+      val hasFolder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+      val columns = listOf(
+        MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
+        MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_ADDED,
+        MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.MIME_TYPE,
+        if (hasFolder) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA,
+      )
+      val songs = mutableListOf<Map<String, Any?>>()
+      context.contentResolver.query(audio, columns.toTypedArray(), "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, null)?.use { c ->
+        while (c.moveToNext()) {
+          val path = c.getString(10) ?: ""
+          songs += mapOf(
+            "uri" to Uri.withAppendedPath(audio, c.getLong(0).toString()).toString(),
+            "title" to c.getString(1),
+            "artist" to c.getString(2),
+            "album" to c.getString(3),
+            "albumId" to c.getLong(4).toString(),
+            "duration" to c.getLong(5).toDouble(),
+            "size" to c.getLong(6).toDouble(),
+            "addedAt" to c.getLong(7) * 1000.0,
+            "fileName" to c.getString(8),
+            "mime" to c.getString(9),
+            "folder" to if (hasFolder) path else path.substringBeforeLast('/', "") + "/",
+          )
+        }
+      }
+      songs
+    }
+
+    // 폰에 있는 음악을 지운다. 우리 앱이 넣지 않은 파일은 안드로이드가 한 번 더 묻는다. 돌려주는 값: 묻는 창을 띄웠는지
+    AsyncFunction("deletePhoneMusic") { uris: List<String> ->
+      val context = appContext.reactContext ?: throw IllegalStateException("React context is null")
+      val others = uris.map(Uri::parse).filter {
+        try {
+          context.contentResolver.delete(it, null, null)
+          false
+        } catch (e: SecurityException) {
+          true
+        }
+      }
+      if (others.isNotEmpty()) {
+        val activity = appContext.activityProvider?.currentActivity
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || activity == null) throw SecurityException("Not allowed to delete")
+        val request = MediaStore.createDeleteRequest(context.contentResolver, others)
+        activity.startIntentSenderForResult(request.intentSender, 7301, null, 0, 0, 0)
+      }
+      others.isNotEmpty()
     }
 
     AsyncFunction("getContentUriByVideoId") { videoId: String, isVideo: Boolean, promise: Promise ->

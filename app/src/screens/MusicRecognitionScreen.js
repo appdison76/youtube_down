@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
+import { pausePlayer } from '../services/player';
 import AdBanner from '../components/AdBanner';
 import { C } from '../theme';
 import { Screen, AppHeader, IconButton, PillButton, GlowRing, SoundBars } from '../components/ui';
@@ -696,6 +697,7 @@ export default function MusicRecognitionScreen({ navigation }) {
   // 음악 인식 시작
   const startRecognition = async () => {
     countUse('find-start');
+    pausePlayer(); // 앱에서 틀어 둔 노래가 찾는 소리에 섞이지 않게
     try {
       console.log('[MusicRecognitionScreen] 🎵 Starting music recognition...');
       console.log('[MusicRecognitionScreen] ========================================');

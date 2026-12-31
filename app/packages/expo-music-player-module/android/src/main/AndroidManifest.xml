@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <application>
+    <!-- 잠금 화면, 이어폰, 자동차가 재생을 조종할 수 있게 밖에 열어 둔다. 곡 목록은 우리 앱만 바꿀 수 있다(PlaybackService) -->
+    <service
+      android:name=".PlaybackService"
+      android:exported="true"
+      android:foregroundServiceType="mediaPlayback">
+      <intent-filter>
+        <action android:name="androidx.media3.session.MediaSessionService"/>
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

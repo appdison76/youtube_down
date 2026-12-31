@@ -26,6 +26,8 @@ import { addFavoriteWithGroup } from '../components/FavoriteGroupSheet';
 import { translations } from '../locales/translations';
 import { removeFavorite, isFavorite, initDatabase } from '../services/database';
 import { noteUse } from '../services/usage';
+import { findSavedSong } from '../services/musicLibrary';
+import { playSongs } from '../services/player';
 import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, saveFileToDevice, sanitizeFileName, getDownloadedFiles, cleanupIncompleteFiles, getVideoInfo, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -796,7 +798,8 @@ export default function SearchScreen({ navigation, route }) {
           0, // retryCount
           item.id, // videoId
           item.thumbnail, // thumbnailUrl
-          false // shouldResume (기존 파일 삭제 후 새로 다운로드)
+          false, // shouldResume (기존 파일 삭제 후 새로 다운로드)
+          item.author // 가수 이름을 짐작할 때 쓴다
         );
       
       const fileUri = downloadResult.uri;
@@ -908,8 +911,14 @@ export default function SearchScreen({ navigation, route }) {
     }
   };
 
-  // 다운로드한 파일 재생 (외부 플레이어로 열기)
+  // 저장한 파일 재생. 음악은 우리 앱에서, 영상은 폰의 플레이어로 연다
   const handlePlayFile = async (file) => {
+    if (!file.isVideo) {
+      const song = await findSavedSong(file.fileUri);
+      if (song) await playSongs([song]);
+      else Alert.alert(t.error, t.fileNotFound);
+      return;
+    }
     noteUse('play');
     try {
       if (Platform.OS === 'android') {

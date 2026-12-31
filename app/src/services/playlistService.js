@@ -182,6 +182,15 @@ export const assignFileToPlaylist = async (fileUri, playlistDataArray) => {
   }
 };
 
+/** 모든 노래가 어느 플레이리스트에 들어 있는지. 파일 주소 → [playlist_id] */
+export const getAllPlaylistSongs = async () => {
+  const database = await getDatabase();
+  const rows = await database.getAllAsync('SELECT file_uri, playlist_id FROM files_playlists');
+  const map = new Map();
+  rows.forEach((r) => map.set(r.file_uri, [...(map.get(r.file_uri) || []), r.playlist_id]));
+  return map;
+};
+
 // 파일의 플레이리스트 목록 가져오기
 export const getPlaylistsForFile = async (fileUri) => {
   try {

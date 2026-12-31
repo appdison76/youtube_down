@@ -1,0 +1,4 @@
+<resources>
+  <string name="music_player_shuffle">シャッフル</string>
+  <string name="music_player_repeat">リピート</string>
+</resources>

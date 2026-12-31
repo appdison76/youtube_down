@@ -1,0 +1,13 @@
+{
+  "name": "expo-music-player-module",
+  "version": "1.0.0",
+  "description": "Background music player with a queue, lock screen controls, shuffle and repeat (Android)",
+  "main": "index.js",
+  "license": "MIT",
+  "peerDependencies": {
+    "expo": "*"
+  },
+  "dependencies": {
+    "expo-modules-core": "*"
+  }
+}

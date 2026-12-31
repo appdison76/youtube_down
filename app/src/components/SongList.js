@@ -1,0 +1,68 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, FlatList, StyleSheet } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import AdBanner from './AdBanner';
+import SongMenu from './SongMenu';
+import SongRow from './SongRow';
+import { PillButton } from './ui';
+import { playSongs, usePlayer } from '../services/player';
+
+const FIRST_AD = 5; // 다섯 번째 노래 다음에 한 번
+const AD_EVERY = 12; // 그 뒤로는 열두 곡마다
+
+/** 모두 듣기, 섞어 듣기 버튼 */
+export function PlayButtons({ songs, t, style }) {
+  if (!songs.length) return null;
+  return (
+    <View style={[styles.buttons, style]}>
+      <PillButton small primary icon="play" title={t.playAll} style={styles.button} onPress={() => playSongs(songs, { shuffle: false })} />
+      <PillButton small icon="shuffle" title={t.shuffleAll} style={styles.button} onPress={() => playSongs(songs, { shuffle: true })} />
+    </View>
+  );
+}
+
+/** 노래 목록. 누르면 그 노래부터 이 목록을 차례로 틀고 재생 화면을 연다. onOpen 을 주면 누를 때 대신 그것을 한다 */
+export default function SongList({ songs, t, header, empty, showSource, ads, onOpen, listRef }) {
+  const navigation = useNavigation();
+  const { track } = usePlayer();
+  const [menuSong, setMenuSong] = useState(null);
+
+  const rows = useMemo(() => (ads
+    ? songs.flatMap((song, i) => (i >= FIRST_AD && (i - FIRST_AD) % AD_EVERY === 0 ? [{ id: `ad-${i}`, ad: true }, song] : [song]))
+    : songs), [songs, ads]);
+
+  const open = useCallback((song) => {
+    if (onOpen) {
+      onOpen(song);
+      return;
+    }
+    if (track?.id !== song.id) playSongs(songs, { index: songs.indexOf(song) });
+    navigation.navigate('Player');
+  }, [songs, track?.id, onOpen, navigation]);
+
+  return (
+    <>
+      <FlatList
+        ref={listRef}
+        data={rows}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (item.ad
+          ? <AdBanner style={styles.ad} />
+          : <SongRow song={item} t={t} playing={track?.id === item.id} showSource={showSource} onPress={open} onMore={setMenuSong} />)}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        initialNumToRender={12}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.list}
+      />
+      <SongMenu song={menuSong} onClose={() => setMenuSong(null)} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { paddingBottom: 24 },
+  ad: { marginVertical: 10 },
+  buttons: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
+  button: { flex: 1 },
+});

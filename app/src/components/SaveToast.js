@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../theme';
 import { IconButton, PillButton } from './ui';
+import { MINI_PLAYER_HEIGHT } from './MiniPlayer';
+import { usePlayer } from '../services/player';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 
@@ -18,6 +20,7 @@ export default function SaveToast() {
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage] || translations.ko;
   const [toast, setToast] = useState(null);
+  const { track } = usePlayer(); // 재생 막대가 있으면 그 위에 띄운다
 
   useEffect(() => {
     show = setToast;
@@ -39,7 +42,7 @@ export default function SaveToast() {
 
   if (!toast) return null;
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + 60 }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + 60 + (track ? MINI_PLAYER_HEIGHT : 0) }]}>
       <View style={styles.card} accessibilityLiveRegion="polite">
         <View style={styles.head}>
           <Ionicons name={toast.done ? 'checkmark-circle' : 'arrow-down-circle-outline'} size={22} color={toast.done ? C.ok : C.accent} />

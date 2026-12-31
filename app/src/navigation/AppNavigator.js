@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import SearchScreen from '../screens/SearchScreen';
@@ -10,6 +10,9 @@ import VideoSearchScreen from '../screens/VideoSearchScreen';
 import MusicRecognitionScreen from '../screens/MusicRecognitionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import FoundSongsScreen from '../screens/FoundSongsScreen';
+import PlayerScreen from '../screens/PlayerScreen';
+import SongGroupScreen from '../screens/SongGroupScreen';
+import MiniPlayer, { withMiniPlayer } from '../components/MiniPlayer';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
@@ -23,6 +26,17 @@ const navTheme = {
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+
+const Settings = withMiniPlayer(SettingsScreen);
+const FoundSongs = withMiniPlayer(FoundSongsScreen);
+const SongGroup = withMiniPlayer(SongGroupScreen);
+
+const renderTabBar = (props) => (
+  <>
+    <MiniPlayer />
+    <BottomTabBar {...props} />
+  </>
+);
 
 function MainTabs() {
   const { currentLanguage } = useLanguage();
@@ -47,6 +61,7 @@ function MainTabs() {
   
   return (
     <Tab.Navigator
+      tabBar={renderTabBar}
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
@@ -58,7 +73,7 @@ function MainTabs() {
           } else if (route.name === 'Favorites') {
             iconName = focused ? 'star' : 'star-outline';
           } else if (route.name === 'Downloads') {
-            iconName = focused ? 'folder' : 'folder-outline';
+            iconName = focused ? 'headset' : 'headset-outline';
           } else if (route.name === 'MusicRecognition') {
             iconName = focused ? 'musical-notes' : 'musical-notes-outline';
           }
@@ -201,12 +216,14 @@ export default function AppNavigator({ initialUrl }) {
         />
         <Stack.Screen 
           name="Settings" 
-          component={SettingsScreen}
+          component={Settings}
         />
         <Stack.Screen 
           name="FoundSongs" 
-          component={FoundSongsScreen}
+          component={FoundSongs}
         />
+        <Stack.Screen name="SongGroup" component={SongGroup} />
+        <Stack.Screen name="Player" component={PlayerScreen} options={{ animation: 'slide_from_bottom' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

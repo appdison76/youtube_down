@@ -1,0 +1,4 @@
+<resources>
+  <string name="music_player_shuffle">섞어 듣기</string>
+  <string name="music_player_repeat">반복 듣기</string>
+</resources>

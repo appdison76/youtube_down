@@ -1,0 +1,4 @@
+<resources>
+  <string name="music_player_shuffle">Shuffle</string>
+  <string name="music_player_repeat">Repeat</string>
+</resources>

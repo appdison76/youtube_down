@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import MediaStoreModule from '../modules/MediaStoreModule';
 import { getApiBaseUrl, getApiBaseUrls, fetchWithFallback, getApiRequestHeaders } from '../config/api';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
+import { songName } from './songName';
 
 const DOWNLOAD_DIR = `${FileSystem.documentDirectory}downloads/`;
 const METADATA_DIR = `${FileSystem.documentDirectory}metadata/`;
@@ -118,11 +119,24 @@ export const getFileInfo = async (fileUri) => {
 };
 
 // 다운로드된 파일 목록 가져오기
+/** 음악 찾기로 찾은 노래의 정확한 이름. 영상 번호 → { title, artist } */
+export const getFoundNames = async () => {
+  try {
+    const { getFoundSongs } = await import('./database');
+    const songs = await getFoundSongs();
+    return new Map(songs.filter((s) => s.video_id && s.title).map((s) => [s.video_id, { title: s.title, artist: s.artist || '' }]));
+  } catch (error) {
+    console.warn('[downloadService] Error reading found songs:', error);
+    return new Map();
+  }
+};
+
 export const getDownloadedFiles = async () => {
   try {
     await ensureDirectories();
     
     const files = [];
+    const foundNames = await getFoundNames();
     const dirInfo = await FileSystem.getInfoAsync(DOWNLOAD_DIR);
     
     if (!dirInfo.exists) {
@@ -197,8 +211,10 @@ export const getDownloadedFiles = async () => {
           
           files.push({
             fileUri,
+            internalName: fileName, // 앱 안에서의 파일 이름(메타데이터 파일 이름의 앞부분)
             fileName: displayFileName, // 외부 저장소용 원래 파일명 사용 (사용자에게 보여줄 파일명)
             title,
+            song: foundNames.get(metadata.videoId) || songName(title, metadata.author), // 정리한 노래 제목과 가수
             size: fileInfo.size,
             isVideo,
             videoId: metadata.videoId || null,
@@ -449,7 +465,9 @@ export const saveFileToDevice = async (fileUri, fileName, isVideo, videoId = nul
       finalUri = `file://${finalUri}`;
     }
     
-    return await MediaStoreModule.saveToMediaStore(finalUri, fileName, isVideo, videoId);
+    // 다른 음악 앱에서도 제목과 가수가 보이도록 이름을 함께 넘긴다
+    const saved = isVideo ? null : (await getDownloadedFiles()).find((f) => f.internalName === finalUri.split('/').pop());
+    return await MediaStoreModule.saveToMediaStore(finalUri, fileName, isVideo, videoId, saved?.song.title ?? null, saved?.song.artist ?? null);
     } catch (error) {
     console.error('[downloadService] Error saving file to device:', error);
     throw error;
@@ -888,7 +906,7 @@ export const downloadVideo = async (videoUrl, videoTitle, onProgress, retryCount
 };
 
 // 오디오 다운로드
-export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount = 0, videoId = null, thumbnailUrl = null, shouldResume = false) => {
+export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount = 0, videoId = null, thumbnailUrl = null, shouldResume = false, author = '') => {
   const MAX_RETRIES = 3;
   const RETRY_DELAY = 2000;
   let currentFileUri = null;
@@ -937,7 +955,7 @@ export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount
     try {
       const downloadTimestamp = Date.now();
       const metadata = {
-        title: videoTitle,
+        title: videoTitle, author,
         videoId,
         displayFileName,
         thumbnail: thumbnailUrl,
@@ -1196,7 +1214,7 @@ export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount
           // 메타데이터 저장 (내부 파일명 기준) - status를 completed로 업데이트
           const downloadTimestamp = Date.now(); // 밀리초 단위 타임스탬프
           const metadata = {
-            title: videoTitle,
+            title: videoTitle, author,
             videoId,
             displayFileName, // 외부 저장소용 원래 파일명 저장
             thumbnail: thumbnailUrl,
@@ -1246,7 +1264,7 @@ export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount
                 if (videoId && internalFileName) {
                   try {
                     if (thumbnailUrl) await downloadThumbnail(videoId, thumbnailUrl);
-                    const metadata = { title: videoTitle, videoId, displayFileName, thumbnail: thumbnailUrl, downloadUrl: videoUrl, status: 'completed', downloadedAt: new Date().toISOString(), downloadedAtTimestamp: Date.now() };
+                    const metadata = { title: videoTitle, author, videoId, displayFileName, thumbnail: thumbnailUrl, downloadUrl: videoUrl, status: 'completed', downloadedAt: new Date().toISOString(), downloadedAtTimestamp: Date.now() };
                     await FileSystem.writeAsStringAsync(`${METADATA_DIR}${internalFileName}.json`, JSON.stringify(metadata));
                   } catch (e) {}
                 }
@@ -1295,7 +1313,7 @@ export const downloadAudio = async (videoUrl, videoTitle, onProgress, retryCount
       console.log(`[downloadService] Retryable error detected, retrying... (${retryCount + 1}/${MAX_RETRIES})`);
       await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
       currentFileUri = null;
-      return downloadAudio(videoUrl, videoTitle, onProgress, retryCount + 1, videoId, thumbnailUrl, shouldResume);
+      return downloadAudio(videoUrl, videoTitle, onProgress, retryCount + 1, videoId, thumbnailUrl, shouldResume, author);
     }
     
     throw error;
