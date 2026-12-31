@@ -914,7 +914,8 @@ export default function SearchScreen({ navigation, route }) {
     try {
       if (file.isVideo) {
         if (!(await FileSystem.getInfoAsync(file.fileUri)).exists) return Alert.alert(t.error, t.fileNotFound);
-        await playVideo(file.fileUri, file.title);
+        const asVideo = ({ fileUri, title }) => ({ uri: fileUri, title });
+        await playVideo(asVideo(file), downloadedFiles.filter((f) => f.isVideo).map(asVideo));
         return;
       }
       const song = await findSavedSong(file.fileUri);

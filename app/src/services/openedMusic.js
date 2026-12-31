@@ -24,7 +24,7 @@ export const onOpenedMusic = (onPlay, onFail) => {
       if (!files.length) return onFail();
       await refreshLibrary();
       // 이미 「내 음악」에 있는 노래면 그것을 튼다
-      await playSongs(files.map((f) => findSameFile(f.size) || toSong(f)));
+      await playSongs(files.map((f) => findSameFile(f) || toSong(f)));
       onPlay();
     } catch (error) {
       console.error('[openedMusic]', error);

@@ -91,12 +91,12 @@ export default function DownloadsScreen({ navigation }) {
 
   const openVideo = useCallback(async (video) => {
     try {
-      await playVideo(video.uri, video.title);
+      await playVideo(video, shown);
     } catch (error) {
       console.error('[MyMusic] video', error);
       Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
     }
-  }, [t]);
+  }, [t, shown]);
 
   const openGroup = (group) => navigation.navigate('SongGroup', { kind: tab, id: group.id, name: group.name });
 

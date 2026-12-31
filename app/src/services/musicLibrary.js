@@ -74,6 +74,7 @@ const fromApp = async (file) => ({
   videoId: file.videoId,
   addedAt: file.downloadedAt,
   size: file.size,
+  names: [file.song.title, file.fileName],
   copies: [],
   file,
 });
@@ -96,6 +97,7 @@ const fromPhone = (m, knownNames) => {
     videoId,
     addedAt: m.addedAt,
     size: m.size,
+    names: [m.title, m.fileName],
     duration: m.duration,
     copies: [m.uri],
     file: null,
@@ -229,8 +231,13 @@ export const refreshLibrary = () => {
 
 export const findSong = (id) => state.songs.find((s) => s.id === id) || state.videos.find((s) => s.id === id);
 
-/** 크기가 똑같은 파일이면 같은 노래로 본다 */
-export const findSameFile = (size) => state.songs.find((s) => size > 0 && s.size === size);
+const plain = (name) => plainFileName((name || '').replace(/\.(mp3|m4a|mp4|aac|ogg|opus|flac|wav|webm)$/i, '')).toLowerCase();
+
+/** 크기가 똑같고 파일 이름이나 제목도 같으면 같은 노래로 본다. 길이가 같은 다른 노래는 크기도 같을 수 있다 */
+export const findSameFile = ({ size, title, fileName }) => {
+  const names = [title, fileName].map(plain).filter(Boolean);
+  return state.songs.find((s) => size > 0 && s.size === size && s.names.some((n) => names.includes(plain(n))));
+};
 
 /** 방금 저장한 음악처럼 아직 목록에 없을 수 있는 앱 안의 파일 */
 export const findSavedSong = async (fileUri) => {

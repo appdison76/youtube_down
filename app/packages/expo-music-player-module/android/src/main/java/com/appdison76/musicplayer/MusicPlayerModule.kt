@@ -164,9 +164,9 @@ class MusicPlayerModule : Module() {
       PlaybackService.instance?.applySettings()
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("openVideo") { uri: String, title: String ->
+    AsyncFunction("openVideos") { videos: List<Video>, index: Int ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-      activity.startActivity(VideoActivity.intent(activity, uri, title))
+      activity.startActivity(VideoActivity.intent(activity, videos, index))
     }.runOnQueue(Queues.MAIN)
 
     // 차 화면에 보여 줄 노래 목록
