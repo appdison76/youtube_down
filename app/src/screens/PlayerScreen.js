@@ -1,20 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Alert, PanResponder, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Alert, PanResponder, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Artwork from '../components/Artwork';
-import BottomSheet from '../components/BottomSheet';
 import PlaylistPicker from '../components/PlaylistPicker';
+import QueueSheet from '../components/QueueSheet';
+import SleepSheet, { sleepText } from '../components/SleepSheet';
 import SongMenu from '../components/SongMenu';
-import SongRow from '../components/SongRow';
 import { Screen, IconButton } from '../components/ui';
 import { C, BUTTON_GRADIENT } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { isForeignSong, openLyrics } from '../services/lyrics';
-import { findSong, useLibrary } from '../services/musicLibrary';
-import { getQueue, jumpTo, nextRepeat, nextSong, previousSong, seekTo, togglePlay, toggleShuffle, usePlayer, usePosition } from '../services/player';
+import { findSong, refreshLibrary, useLibrary } from '../services/musicLibrary';
+import { nextRepeat, nextSong, previousSong, seekTo, togglePlay, toggleShuffle, usePlayer, usePosition, useSleepLeft } from '../services/player';
 import { shareSong } from '../services/shareSong';
 
 const clock = (ms) => {
@@ -76,35 +76,6 @@ function SeekBar({ duration, label }) {
   );
 }
 
-/** 다음에 나올 노래들. 누르면 그 노래로 넘어간다 */
-function Queue({ visible, onClose, t }) {
-  const { index, count, shuffle } = usePlayer();
-  const [songs, setSongs] = useState([]);
-  useEffect(() => {
-    if (visible) getQueue().then(setSongs, () => {});
-  }, [visible, index, count, shuffle]);
-  const at = songs.findIndex((s) => s.index === index);
-  const next = songs.slice(Math.max(0, at));
-  return (
-    <BottomSheet visible={visible} onClose={onClose} closeLabel={t.close}>
-      <Text style={styles.queueTitle}>{t.upNext}</Text>
-      <FlatList
-        style={styles.queue}
-        data={next}
-        keyExtractor={(s) => String(s.index)}
-        renderItem={({ item }) => (
-          <SongRow
-            song={{ ...item, artZoom: findSong(item.id)?.artZoom, artist: item.artist || '' }}
-            t={t}
-            playing={item.index === index}
-            onPress={() => jumpTo(item.index)}
-          />
-        )}
-      />
-    </BottomSheet>
-  );
-}
-
 const REPEAT_LABEL = { off: 'repeatOff', all: 'repeatAll', one: 'repeatOne' };
 
 /** 큰 재생 화면 */
@@ -114,8 +85,11 @@ export default function PlayerScreen({ navigation }) {
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage] || translations.ko;
   const { track, isPlaying, duration = 0, hasNext, shuffle, repeat = 'off' } = usePlayer();
-  useLibrary(); // 목록이 새로 읽히면 ⋮ 메뉴의 노래도 새것으로
+  const { ready } = useLibrary(); // 목록이 새로 읽히면 ⋮ 메뉴의 노래도 새것으로
+  useEffect(() => { if (!ready) refreshLibrary(); }, [ready]);
+  const sleepLeft = useSleepLeft();
   const [showQueue, setShowQueue] = useState(false);
+  const [showSleep, setShowSleep] = useState(false);
   const [menuSong, setMenuSong] = useState(null);
   const [picking, setPicking] = useState(null);
 
@@ -139,6 +113,7 @@ export default function PlayerScreen({ navigation }) {
     { icon: 'list', label: t.upNext, onPress: () => setShowQueue(true) },
     { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(named, currentLanguage)) },
     isForeignSong(named, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(named, currentLanguage, true)) },
+    { icon: sleepLeft === null ? 'moon-outline' : 'moon', label: sleepText(sleepLeft, t) || t.sleepShort, a11y: t.sleepTimer, on: sleepLeft !== null, onPress: () => setShowSleep(true) },
     song && { icon: 'add-circle-outline', label: t.playlists, a11y: t.addToPlaylist, onPress: () => setPicking(song) },
     { icon: 'share-social-outline', label: t.share, onPress: run(() => shareSong(named, t)) },
   ].filter(Boolean);
@@ -183,14 +158,15 @@ export default function PlayerScreen({ navigation }) {
         <View style={styles.actions}>
           {actions.map((a) => (
             <TouchableOpacity key={a.icon} style={styles.action} onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.a11y || a.label}>
-              <Ionicons name={a.icon} size={22} color={C.text} />
-              <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.label}</Text>
+              <Ionicons name={a.icon} size={22} color={a.on ? C.accent : C.text} />
+              <Text style={[styles.actionText, a.on && { color: C.accent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
 
-      <Queue visible={showQueue} onClose={() => setShowQueue(false)} t={t} />
+      <QueueSheet visible={showQueue} onClose={() => setShowQueue(false)} t={t} />
+      <SleepSheet visible={showSleep} onClose={() => setShowSleep(false)} t={t} />
       <SongMenu song={menuSong} onClose={() => setMenuSong(null)} />
       <PlaylistPicker song={picking} t={t} onClose={() => setPicking(null)} />
     </Screen>
@@ -221,6 +197,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
   action: { flex: 1, alignItems: 'center', gap: 5, minHeight: 50, justifyContent: 'center', paddingHorizontal: 2 },
   actionText: { fontSize: 12, color: C.sub },
-  queueTitle: { paddingHorizontal: 20, paddingBottom: 8, fontSize: 18, fontWeight: '700', color: C.text },
-  queue: { flexGrow: 0 },
 });

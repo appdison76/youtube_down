@@ -50,7 +50,7 @@ const keepFoundSong = (song) => addFoundSong(song).catch((e) => {
   return null;
 });
 
-export default function MusicRecognitionScreen({ navigation }) {
+export default function MusicRecognitionScreen({ navigation, route }) {
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage];
   const adEvery = useRemoteSettings().ads.listEvery;
@@ -1185,6 +1185,12 @@ export default function MusicRecognitionScreen({ navigation }) {
     clearResult();
     startRecognition();
   };
+
+  // 홈 화면의 「이 노래 뭐지?」 위젯으로 열렸으면 바로 듣기 시작한다
+  const findAt = route.params?.findAt;
+  useEffect(() => {
+    if (findAt && !isRecognizing) findAgain();
+  }, [findAt]);
 
   const mainVideo = youtubeResults[0];
   const foundSong = { title: recognitionResult?.title, artist: recognitionResult?.artist, videoId: mainVideo?.id };

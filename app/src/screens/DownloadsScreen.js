@@ -5,15 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
 import Artwork from '../components/Artwork';
 import BottomSheet from '../components/BottomSheet';
-import PinManagerModal from '../components/PinManagerModal';
+import Playlists from '../components/Playlists';
 import SongList, { PlayButtons } from '../components/SongList';
 import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import MediaStoreModule from '../modules/MediaStoreModule';
-import { askPhoneMusic, refreshLibrary, useLibrary } from '../services/musicLibrary';
-import { createPlaylist, deletePlaylist, updatePlaylist } from '../services/playlistService';
+import { askPhoneMusic, refreshLibrary, songsIn, useLibrary } from '../services/musicLibrary';
 import { pausePlayer } from '../services/player';
 import { noteUse } from '../services/usage';
 
@@ -56,7 +55,6 @@ export default function DownloadsScreen({ navigation }) {
   const [sort, setSort] = useState('newest');
   const [query, setQuery] = useState(null); // null = 찾기 닫힘
   const [choosing, setChoosing] = useState(false);
-  const [managing, setManaging] = useState(false);
 
   // 다른 화면이나 다른 앱에서 노래가 늘거나 지워졌을 수 있다
   useFocusEffect(useCallback(() => {
@@ -80,7 +78,7 @@ export default function DownloadsScreen({ navigation }) {
     if (tab === 'artists') return groupBy(songs, 'artist');
     if (tab === 'playlists') {
       const all = [...songs, ...videos];
-      return playlists.map((p) => ({ id: p.playlist_id, name: p.playlist_name, songs: all.filter((s) => s.playlist_ids.includes(p.playlist_id)) }));
+      return playlists.map((p) => ({ id: p.playlist_id, name: p.playlist_name, songs: songsIn(p.playlist_id, all) }));
     }
     return [];
   }, [tab, songs, videos, playlists]);
@@ -105,16 +103,6 @@ export default function DownloadsScreen({ navigation }) {
       Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
     }
   }, [t]);
-
-  const changePlaylist = (work, failed) => async (...args) => {
-    try {
-      await work(...args);
-      await refreshLibrary();
-    } catch (error) {
-      console.error('[MyMusic] playlist', error);
-      Alert.alert(t.error, failed);
-    }
-  };
 
   const openGroup = (group) => navigation.navigate('SongGroup', { kind: tab, id: group.id, name: group.name });
 
@@ -198,6 +186,16 @@ export default function DownloadsScreen({ navigation }) {
             </TouchableOpacity>
           )}
         />
+      ) : tab === 'playlists' ? (
+        <Playlists
+          songs={songs}
+          groups={shownGroups}
+          searching={!!words}
+          empty={nothing()}
+          onOpen={openGroup}
+          onOpenAuto={(id) => navigation.navigate('SongGroup', { kind: 'auto', id })}
+          t={t}
+        />
       ) : (
         <FlatList
           key="grid"
@@ -207,14 +205,13 @@ export default function DownloadsScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.grid}
-          ListHeaderComponent={tab === 'playlists' ? <PillButton small icon="add" title={t.managePlaylists} style={styles.manage} onPress={() => setManaging(true)} /> : null}
-          ListEmptyComponent={nothing(tab === 'albums' ? t.noAlbums : t.noPlaylists)}
+          ListEmptyComponent={nothing(t.noAlbums)}
           renderItem={({ item }) => (
             <TouchableOpacity style={{ width: cell }} onPress={() => openGroup(item)} activeOpacity={0.8} accessibilityRole="button">
               <Mosaic songs={item.songs} size={cell} />
               <Text style={styles.cellName} numberOfLines={1}>{item.name}</Text>
               <Text style={styles.cellCount} numberOfLines={1}>
-                {[tab === 'albums' && item.songs[0].artist, t.songCount.replace('{n}', item.songs.length)].filter(Boolean).join(' · ')}
+                {[item.songs[0].artist, t.songCount.replace('{n}', item.songs.length)].filter(Boolean).join(' · ')}
               </Text>
             </TouchableOpacity>
           )}
@@ -238,17 +235,6 @@ export default function DownloadsScreen({ navigation }) {
           </TouchableOpacity>
         ))}
       </BottomSheet>
-
-      <PinManagerModal
-        visible={managing}
-        onClose={() => setManaging(false)}
-        pins={playlists.map((p) => ({ pin_id: p.playlist_id, pin_name: p.playlist_name }))}
-        onPinCreate={changePlaylist(async (name) => { await createPlaylist(name); noteUse('playlist'); }, t.playlistGroupCreateError)}
-        onPinUpdate={changePlaylist(updatePlaylist, t.playlistGroupRenameError)}
-        onPinDelete={changePlaylist(deletePlaylist, t.playlistGroupDeleteError)}
-        labelType="playlist"
-        files={[...songs, ...videos]}
-      />
     </Screen>
   );
 }
@@ -274,7 +260,6 @@ const styles = StyleSheet.create({
   artistName: { flex: 1, fontSize: 15, fontWeight: '600', color: C.text },
   grid: { paddingHorizontal: 20, paddingBottom: 24, gap: 18 },
   gridRow: { gap: 14 },
-  manage: { alignSelf: 'stretch' },
   mosaic: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: 16, overflow: 'hidden' },
   cellName: { marginTop: 8, fontSize: 15, fontWeight: '700', color: C.text },
   cellCount: { marginTop: 2, fontSize: 13, color: C.sub },

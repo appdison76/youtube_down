@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Alert, StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Artwork from './Artwork';
 import BottomSheet from './BottomSheet';
 import PlaylistPicker from './PlaylistPicker';
+import SongNameSheet from './SongNameSheet';
 import { showSaveToast } from './SaveToast';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -12,7 +13,7 @@ import { translations } from '../locales/translations';
 import { saveFileToDevice, shareDownloadedFile } from '../services/downloadService';
 import { isForeignSong, openLyrics } from '../services/lyrics';
 import { deleteSong, refreshLibrary } from '../services/musicLibrary';
-import { removeFromPlayer } from '../services/player';
+import { addToQueue, removeFromPlayer } from '../services/player';
 import { openInSamsungMusic, useSamsungMusic } from '../services/samsungMusic';
 import { shareSong } from '../services/shareSong';
 
@@ -23,6 +24,7 @@ export default function SongMenu({ song, onClose, onLeave }) {
   const t = translations[currentLanguage] || translations.ko;
   const hasSamsungMusic = useSamsungMusic();
   const [picking, setPicking] = useState(null);
+  const [naming, setNaming] = useState(null);
   const file = song?.file;
 
   const run = (work) => async () => {
@@ -61,7 +63,14 @@ export default function SongMenu({ song, onClose, onLeave }) {
     }
   };
 
+  const enqueue = (next) => run(async () => {
+    await addToQueue(song, next);
+    showSaveToast({ title: next ? t.addedNext : t.addedLast, message: song.title, done: true });
+  });
+
   const items = song ? [
+    !song.isVideo && { icon: 'play-skip-forward-outline', label: t.playNext, onPress: enqueue(true) },
+    !song.isVideo && { icon: 'list-outline', label: t.playLast, onPress: enqueue(false) },
     { icon: 'add-circle-outline', label: t.addToPlaylist, onPress: () => { onClose(); setPicking(song); } },
     !song.isVideo && { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(song, currentLanguage)) },
     !song.isVideo && isForeignSong(song, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(song, currentLanguage, true)) },
@@ -85,6 +94,7 @@ export default function SongMenu({ song, onClose, onLeave }) {
         navigation.navigate('Main', { screen: 'Search', params: { url: `https://www.youtube.com/watch?v=${song.videoId}`, timestamp: Date.now(), forceUpdate: true, forceReload: true } });
       }),
     },
+    { icon: 'create-outline', label: t.editName, onPress: () => { onClose(); setNaming(song); } },
     { icon: 'trash-outline', label: t.delete, color: C.danger, onPress: () => { onClose(); askDelete(); } },
   ].filter(Boolean) : [];
 
@@ -100,14 +110,17 @@ export default function SongMenu({ song, onClose, onLeave }) {
             </View>
           </View>
         ) : null}
-        {items.map((it) => (
-          <TouchableOpacity key={it.icon} style={styles.item} onPress={it.onPress} accessibilityRole="button">
-            <Ionicons name={it.icon} size={22} color={it.color || C.text} />
-            <Text style={[styles.label, it.color && { color: it.color }]}>{it.label}</Text>
-          </TouchableOpacity>
-        ))}
+        <ScrollView style={styles.items} bounces={false}>
+          {items.map((it) => (
+            <TouchableOpacity key={it.icon} style={styles.item} onPress={it.onPress} accessibilityRole="button">
+              <Ionicons name={it.icon} size={22} color={it.color || C.text} />
+              <Text style={[styles.label, it.color && { color: it.color }]}>{it.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </BottomSheet>
       <PlaylistPicker song={picking} t={t} onClose={() => setPicking(null)} />
+      <SongNameSheet song={naming} t={t} onClose={() => setNaming(null)} />
     </>
   );
 }
@@ -117,6 +130,7 @@ const styles = StyleSheet.create({
   headText: { flex: 1, marginLeft: 12 },
   title: { fontSize: 16, fontWeight: '700', color: C.text },
   artist: { marginTop: 3, fontSize: 13, color: C.sub },
+  items: { flexGrow: 0, flexShrink: 1 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 50, paddingHorizontal: 22 },
   label: { fontSize: 16, color: C.text },
 });

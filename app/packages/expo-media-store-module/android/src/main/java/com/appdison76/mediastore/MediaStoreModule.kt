@@ -54,9 +54,10 @@ class MediaStoreModule : Module() {
         }
         
         // FileProvider를 사용하여 content:// URI 생성
+        // 「.fileprovider」는 웹뷰 것이라 앱 안에 저장한 파일을 내주지 못한다. expo-sharing 것은 앱 안과 공용 저장소를 모두 내준다
         val contentUri = FileProvider.getUriForFile(
           context,
-          "${context.packageName}.fileprovider",
+          "${context.packageName}.SharingFileProvider",
           file
         )
         

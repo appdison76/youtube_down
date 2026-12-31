@@ -17,6 +17,7 @@ import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
+import { onFindWidget } from '../services/player';
 import { noteUse } from '../services/usage';
 
 const navTheme = {
@@ -198,6 +199,11 @@ export default function AppNavigator({ initialUrl }) {
       }
     }
   }, [isReady, initialUrl]);
+
+  React.useEffect(() => {
+    if (!isReady) return undefined;
+    return onFindWidget(() => navigationRef.current?.navigate('Main', { screen: 'MusicRecognition', params: { findAt: Date.now() } }));
+  }, [isReady]);
 
   return (
     <NavigationContainer

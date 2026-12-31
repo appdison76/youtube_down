@@ -2,13 +2,16 @@ import { useSyncExternalStore } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import MediaStoreModule from '../modules/MediaStoreModule';
-import { deleteFileWithMetadata, getDownloadedFiles, getFoundNames, getThumbnailCachePath } from './downloadService';
-import { getAllPlaylistSongs, getPlaylists } from './playlistService';
+import { deleteFileWithMetadata, getDownloadedFiles, getKnownNames, getThumbnailCachePath } from './downloadService';
+import { setSongName } from './database';
+import { getPlays, renameInQueue } from './player';
+import { createPlaylistWith, getAllPlaylistSongs, getPlaylists } from './playlistService';
 import { plainFileName, songName, videoIdOf } from './songName';
 
 /**
  * 「내 음악」의 노래 목록. 앱에 저장한 것과 폰에 있는 것을 같은 모양으로 모은다.
- * song = { id, uri, title, artist, album, art, artZoom, source: 'app' | 'phone', isVideo, videoId, addedAt, size, playlist_ids, copies, file }
+ * song = { id, uri, title, artist, album, art, artZoom, source: 'app' | 'phone', isVideo, videoId, addedAt, size, playlist_ids, playlistPlace, plays, lastPlayed, copies, file }
+ * playlistPlace = { 재생목록 번호: 담은 순서 }, plays = 최근 한 달에 들은 횟수, lastPlayed = 마지막으로 들은 때
  * copies = 같은 노래라서 감춘 것까지 포함한 폰의 파일 주소들, file = 앱에 저장한 파일 정보(getDownloadedFiles)
  */
 let state = { ready: false, songs: [], videos: [], playlists: [], permission: null };
@@ -57,10 +60,10 @@ const fromApp = async (file) => ({
   file,
 });
 
-const fromPhone = (m, foundNames) => {
+const fromPhone = (m, knownNames) => {
   const videoId = videoIdOf(m.fileName);
   const album = !unknown(m.album) && m.album !== m.folder.split('/').filter(Boolean).pop() ? m.album : '';
-  const name = foundNames.get(videoId)
+  const name = knownNames.get(videoId) || knownNames.get(m.uri)
     || (unknown(m.artist) ? songName(plainFileName(m.title)) : { title: videoIdOf(`${m.title}.m4a`) ? plainFileName(m.title) : m.title, artist: m.artist });
   return {
     id: m.uri,
@@ -81,10 +84,10 @@ const fromPhone = (m, foundNames) => {
   };
 };
 
-const loadPhone = async (foundNames, appSongs) => {
+const loadPhone = async (knownNames, appSongs) => {
   const list = (await MediaStoreModule.getPhoneMusic())
     .filter((m) => !NOT_MUSIC.test(m.folder) && !NOT_MUSIC.test(m.title || ''))
-    .map((m) => fromPhone(m, foundNames))
+    .map((m) => fromPhone(m, knownNames))
     .sort((a, b) => (b.videoId ? 1 : 0) - (a.videoId ? 1 : 0) || b.addedAt - a.addedAt);
   const appById = new Map(appSongs.filter((s) => s.videoId).map((s) => [s.videoId, s]));
   const appByName = new Map(appSongs.map((s) => [key(s), s]));
@@ -101,19 +104,29 @@ const loadPhone = async (foundNames, appSongs) => {
 };
 
 const load = async () => {
-  const [files, foundNames, permitted, playlists, inPlaylists] = await Promise.all([
-    getDownloadedFiles(), getFoundNames(), PermissionsAndroid.check(PERMISSION), getPlaylists(), getAllPlaylistSongs(),
+  const [files, knownNames, permitted, playlists, inPlaylists, plays] = await Promise.all([
+    getDownloadedFiles(), getKnownNames(), PermissionsAndroid.check(PERMISSION), getPlaylists(), getAllPlaylistSongs(),
+    getPlays().catch((error) => {
+      console.error('[musicLibrary] plays', error);
+      return new Map();
+    }),
   ]);
   const saved = await Promise.all(files.map(fromApp));
   const appSongs = saved.filter((s) => !s.isVideo);
   let phone = [];
-  if (permitted) phone = await loadPhone(foundNames, appSongs).catch((error) => {
+  if (permitted) phone = await loadPhone(knownNames, appSongs).catch((error) => {
     console.error('[musicLibrary] phone music', error);
     return [];
   });
   const songs = [...appSongs, ...phone].sort((a, b) => b.addedAt - a.addedAt);
   const videos = saved.filter((s) => s.isVideo);
-  [...songs, ...videos].forEach((song) => { song.playlist_ids = inPlaylists.get(song.id) || []; });
+  [...songs, ...videos].forEach((song) => {
+    song.playlistPlace = inPlaylists.get(song.id) || {};
+    song.playlist_ids = Object.keys(song.playlistPlace);
+    const heard = plays.get(song.id);
+    song.plays = heard?.count || 0;
+    song.lastPlayed = heard?.last || 0;
+  });
   set({ ready: true, songs, videos, playlists, permission: permitted });
 };
 
@@ -144,6 +157,23 @@ export const findSong = (id) => state.songs.find((s) => s.id === id) || state.vi
 export const findSavedSong = async (fileUri) => {
   if (!findSong(fileUri)) await refreshLibrary();
   return findSong(fileUri);
+};
+
+/** 재생목록의 노래를 담은 순서대로 */
+export const songsIn = (playlistId, songs) => songs
+  .filter((s) => s.playlistPlace[playlistId])
+  .sort((a, b) => a.playlistPlace[playlistId] - b.playlistPlace[playlistId]);
+
+export const saveAsPlaylist = async (name, ids) => {
+  await createPlaylistWith(name, ids);
+  await refreshLibrary();
+};
+
+/** 우리 앱에서 보이는 이름만 바꾼다. 앱과 폰에 같은 노래가 있으면 함께 바뀐다 */
+export const renameSong = async (song, title, artist) => {
+  await setSongName(song.videoId || song.id, title, artist);
+  await renameInQueue(song.id, title, artist);
+  await refreshLibrary();
 };
 
 /** withPhone: 폰의 음악 폴더에 있는 같은 노래도 함께 지운다 */

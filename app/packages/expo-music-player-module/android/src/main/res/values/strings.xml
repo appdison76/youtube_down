@@ -1,4 +1,13 @@
 <resources>
   <string name="music_player_shuffle">Shuffle</string>
   <string name="music_player_repeat">Repeat</string>
+  <string name="music_player_play">Play</string>
+  <string name="music_player_pause">Pause</string>
+  <string name="music_player_previous">Previous song</string>
+  <string name="music_player_next">Next song</string>
+  <string name="music_player_widget_name">Music</string>
+  <string name="music_player_widget_about">Play and skip songs from your home screen</string>
+  <string name="music_player_widget_empty">Play a song and it shows up here</string>
+  <string name="music_player_find_title">What’s this song?</string>
+  <string name="music_player_find_hint">Tap to find it now</string>
 </resources>

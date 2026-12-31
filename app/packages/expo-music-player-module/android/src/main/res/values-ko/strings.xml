@@ -1,4 +1,13 @@
 <resources>
   <string name="music_player_shuffle">섞어 듣기</string>
   <string name="music_player_repeat">반복 듣기</string>
+  <string name="music_player_play">재생</string>
+  <string name="music_player_pause">멈춤</string>
+  <string name="music_player_previous">이전 노래</string>
+  <string name="music_player_next">다음 노래</string>
+  <string name="music_player_widget_name">듣기</string>
+  <string name="music_player_widget_about">홈 화면에서 바로 듣고 넘겨요</string>
+  <string name="music_player_widget_empty">노래를 틀면 여기에 나와요</string>
+  <string name="music_player_find_title">이 노래 뭐지?</string>
+  <string name="music_player_find_hint">누르면 바로 찾아요</string>
 </resources>

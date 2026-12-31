@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -23,15 +24,24 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Executors
 
 /** 앱 화면이 꺼져 있어도 이어지는 음악 재생. 알림과 잠금 화면의 버튼도 여기서 나온다 */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
   companion object {
-    /** 재생기가 떠 있는지. 떠 있지 않으면 상태를 보려고 일부러 띄우지 않는다 */
+    /** 떠 있는 재생기. 떠 있지 않으면 상태를 보려고 일부러 띄우지 않는다 */
     @Volatile
-    var running = false
+    var instance: PlaybackService? = null
       private set
+
+    /** 잠들 때 끄기를 켜거나 끄면 불린다 */
+    var onSleepChange: (() -> Unit)? = null
+
+    /** 꺼져 있던 재생기를 마지막으로 듣던 목록으로 켠다 */
+    fun resumeIntent(context: Context): Intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+      .setClass(context, PlaybackService::class.java)
+      .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
 
     private const val SHUFFLE = "melodysnap.shuffle"
     private const val REPEAT = "melodysnap.repeat"
@@ -39,13 +49,17 @@ class PlaybackService : MediaSessionService() {
 
   private var session: MediaSession? = null
   private var newList = false
+  private lateinit var player: ExoPlayer
+  lateinit var sleep: SleepTimer
+    private set
+  private lateinit var counter: PlayCounter
+  private val background = Executors.newSingleThreadExecutor()
   private val prefs by lazy { getSharedPreferences("music_player", Context.MODE_PRIVATE) }
 
   override fun onCreate() {
     super.onCreate()
-    running = true
     val music = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
-    val player = ExoPlayer.Builder(this)
+    player = ExoPlayer.Builder(this)
       .setAudioAttributes(music, true) // 전화나 다른 앱 소리가 나면 멈춘다
       .setHandleAudioBecomingNoisy(true) // 이어폰을 빼면 멈춘다
       .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -60,9 +74,18 @@ class PlaybackService : MediaSessionService() {
       }
 
       override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-        if (!newList || timeline.isEmpty) return
-        newList = false
-        shuffleFromCurrent(player)
+        if (newList && !timeline.isEmpty) {
+          newList = false
+          shuffleFromCurrent(player)
+        }
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) LastQueue.saveList(this@PlaybackService, player)
+      }
+
+      override fun onEvents(p: Player, events: Player.Events) {
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED)) LastQueue.savePlace(this@PlaybackService, p)
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+          PlayerWidget.show(this@PlaybackService)
+        }
       }
 
       override fun onRepeatModeChanged(mode: Int) {
@@ -81,6 +104,12 @@ class PlaybackService : MediaSessionService() {
       }
     })
 
+    sleep = SleepTimer(player) { onSleepChange?.invoke() }
+    counter = PlayCounter(player) { id -> background.execute { History.of(this).add(id) } }
+    player.addListener(sleep)
+    player.addListener(counter)
+    instance = this
+
     val builder = MediaSession.Builder(this, player).setCallback(Callback()).setMediaButtonPreferences(buttons(player))
     packageManager.getLaunchIntentForPackage(packageName)?.let {
       it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -93,21 +122,95 @@ class PlaybackService : MediaSessionService() {
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
   override fun onDestroy() {
-    running = false
+    instance = null
+    sleep.reset()
+    counter.stop()
     session?.run {
       player.release()
       release()
     }
     session = null
+    background.shutdown()
+    onSleepChange?.invoke()
+    PlayerWidget.show(this)
     super.onDestroy()
+  }
+
+  val isOn get() = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+  val currentTrack get() = player.currentMediaItem?.let(Track::of)
+
+  fun toggle() {
+    if (isOn) return player.pause()
+    if (player.mediaItemCount == 0) {
+      val last = LastQueue.load(this) ?: return
+      newList = true
+      player.setMediaItems(last.mediaItems, last.startIndex, last.startPositionMs)
+    }
+    if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(player.currentTimeline.getFirstWindowIndex(player.shuffleModeEnabled))
+    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+    player.play()
+  }
+
+  fun next() = player.seekToNext()
+  fun previous() = player.seekToPrevious()
+
+  /** 실제로 나올 순서(섞어 듣기면 섞인 순서)대로 본 곡 번호 */
+  private fun order(): List<Int> = buildList {
+    val timeline = player.currentTimeline
+    var i = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(player.shuffleModeEnabled)
+    while (i != C.INDEX_UNSET) {
+      add(i)
+      i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+    }
+  }
+
+  private fun setOrder(order: List<Int>) = player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+
+  fun queue(): List<Pair<Int, Track>> = order().map { it to Track.of(player.getMediaItemAt(it)) }
+
+  /** 나올 순서에서 from 번째 노래를 to 번째로 옮긴다 */
+  fun move(from: Int, to: Int) {
+    val order = order().toMutableList()
+    if (from !in order.indices || to !in order.indices) return
+    if (player.shuffleModeEnabled) {
+      order.add(to, order.removeAt(from))
+      setOrder(order)
+    } else {
+      player.moveMediaItem(from, to)
+    }
+  }
+
+  /** 지금 노래 바로 다음이나 맨 뒤에 넣는다. 이미 목록에 있던 노래면 자리만 옮긴다 */
+  fun insert(track: Track, next: Boolean) {
+    val playing = player.currentMediaItemIndex
+    (player.mediaItemCount - 1 downTo 0).filter { it != playing && player.getMediaItemAt(it).mediaId == track.id }.forEach(player::removeMediaItem)
+    val current = player.currentMediaItemIndex
+    val order = order()
+    val at = if (next) current + 1 else player.mediaItemCount
+    player.addMediaItem(at, track.toItem())
+    if (!player.shuffleModeEnabled) return
+    val shifted = order.map { if (it >= at) it + 1 else it }.toMutableList()
+    shifted.add(if (next) shifted.indexOf(current) + 1 else shifted.size, at)
+    setOrder(shifted)
+  }
+
+  fun removeAt(index: Int) {
+    if (index in 0 until player.mediaItemCount) player.removeMediaItem(index)
+  }
+
+  /** 이름을 고친 노래가 목록에 있으면 알림과 화면에도 새 이름이 나오게 한다 */
+  fun rename(id: String, title: String, artist: String) {
+    for (i in 0 until player.mediaItemCount) {
+      val item = player.getMediaItemAt(i)
+      if (item.mediaId == id) player.replaceMediaItem(i, Track.of(item).copy(title = title, artist = artist).toItem())
+    }
   }
 
   /** 지금 곡이 섞인 순서의 맨 앞에 오게 한다. 그러지 않으면 앞쪽에 섞인 곡들은 나오지 않고 끝난다 */
   private fun shuffleFromCurrent(player: ExoPlayer) {
     if (player.mediaItemCount == 0) return
     val current = player.currentMediaItemIndex
-    val order = listOf(current) + (0 until player.mediaItemCount).filter { it != current }.shuffled()
-    player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+    setOrder(listOf(current) + (0 until player.mediaItemCount).filter { it != current }.shuffled())
   }
 
   private fun buttons(player: Player): List<CommandButton> {
@@ -156,6 +259,13 @@ class PlaybackService : MediaSessionService() {
     override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
       newList = true
       return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+    }
+
+    // 꺼져 있던 재생기를 위젯이나 이어폰의 재생 버튼으로 켰을 때
+    override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+      val last = LastQueue.load(this@PlaybackService) ?: return Futures.immediateFailedFuture(IllegalStateException("이어 들을 노래가 없음"))
+      newList = true
+      return Futures.immediateFuture(last)
     }
 
     // 화면 쪽에서 넘어온 곡에는 파일 주소가 빠져 있어 다시 채운다

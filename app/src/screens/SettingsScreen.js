@@ -18,6 +18,7 @@ import { Screen, AppHeader, PillButton } from '../components/ui';
 import { translations } from '../locales/translations';
 import AdBanner from '../components/AdBanner';
 import { exportData, pickAndImport } from '../services/exportImportService';
+import { addWidget } from '../services/player';
 import { noteUse } from '../services/usage';
 
 // 설정 화면 전용 언어별 fallback (translations 로드 문제 시 사용)
@@ -97,10 +98,22 @@ export default function SettingsScreen({ navigation }) {
     );
   };
 
+  const placeWidget = async (find) => {
+    const asked = await addWidget(find).catch(() => false);
+    if (!asked) Alert.alert(t.notice, t.widgetByHand);
+  };
+
   return (
     <Screen>
       <AppHeader title={t.settingsTitle ?? '설정'} onBack={() => navigation?.goBack()} />
       <ScrollView style={styles.content}>
+        {[[true, 'mic-outline', t.widgetFind], [false, 'headset-outline', t.widgetPlay]].map(([find, icon, label]) => (
+          <TouchableOpacity key={icon} style={styles.menuRow} onPress={() => placeWidget(find)} activeOpacity={0.7} accessibilityRole="button">
+            <Ionicons name={icon} size={22} color={C.accent} />
+            <Text style={styles.menuLabel}>{label}</Text>
+            <Ionicons name="add" size={20} color={C.sub} />
+          </TouchableOpacity>
+        ))}
         <TouchableOpacity
           style={styles.menuRow}
           onPress={handleExport}

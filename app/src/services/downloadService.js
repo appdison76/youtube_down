@@ -119,14 +119,17 @@ export const getFileInfo = async (fileUri) => {
 };
 
 // 다운로드된 파일 목록 가져오기
-/** 음악 찾기로 찾은 노래의 정확한 이름. 영상 번호 → { title, artist } */
-export const getFoundNames = async () => {
+/** 정확한 이름을 아는 노래: 음악 찾기로 찾은 것과 직접 고친 것. 영상 번호(없으면 파일 주소) → { title, artist } */
+export const getKnownNames = async () => {
   try {
-    const { getFoundSongs } = await import('./database');
-    const songs = await getFoundSongs();
-    return new Map(songs.filter((s) => s.video_id && s.title).map((s) => [s.video_id, { title: s.title, artist: s.artist || '' }]));
+    const { getFoundSongs, getSongNames } = await import('./database');
+    const [found, mine] = await Promise.all([getFoundSongs(), getSongNames()]);
+    return new Map([
+      ...found.filter((s) => s.video_id && s.title).map((s) => [s.video_id, { title: s.title, artist: s.artist || '' }]),
+      ...mine.map((s) => [s.song, { title: s.title, artist: s.artist }]),
+    ]);
   } catch (error) {
-    console.warn('[downloadService] Error reading found songs:', error);
+    console.warn('[downloadService] Error reading song names:', error);
     return new Map();
   }
 };
@@ -136,7 +139,7 @@ export const getDownloadedFiles = async () => {
     await ensureDirectories();
     
     const files = [];
-    const foundNames = await getFoundNames();
+    const knownNames = await getKnownNames();
     const dirInfo = await FileSystem.getInfoAsync(DOWNLOAD_DIR);
     
     if (!dirInfo.exists) {
@@ -214,7 +217,7 @@ export const getDownloadedFiles = async () => {
             internalName: fileName, // 앱 안에서의 파일 이름(메타데이터 파일 이름의 앞부분)
             fileName: displayFileName, // 외부 저장소용 원래 파일명 사용 (사용자에게 보여줄 파일명)
             title,
-            song: foundNames.get(metadata.videoId) || songName(title, metadata.author), // 정리한 노래 제목과 가수
+            song: knownNames.get(metadata.videoId) || knownNames.get(fileUri) || songName(title, metadata.author), // 정리한 노래 제목과 가수
             size: fileInfo.size,
             isVideo,
             videoId: metadata.videoId || null,

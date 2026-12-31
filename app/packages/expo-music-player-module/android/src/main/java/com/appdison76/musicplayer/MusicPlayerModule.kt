@@ -1,13 +1,12 @@
 package com.appdison76.musicplayer
 
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -19,17 +18,6 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.records.Field
-import expo.modules.kotlin.records.Record
-
-class Track : Record {
-  @Field val id: String = ""
-  @Field val uri: String = ""
-  @Field val title: String = ""
-  @Field val artist: String = ""
-  @Field val album: String = ""
-  @Field val art: String? = null
-}
 
 @OptIn(UnstableApi::class)
 class MusicPlayerModule : Module() {
@@ -56,18 +44,18 @@ class MusicPlayerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MusicPlayerModule")
-    Events("state", "failed")
+    Events("state", "failed", "find")
 
     // 앱 화면만 다시 열린 경우 이미 나오고 있는 노래에 이어 붙는다
     AsyncFunction("getState") { promise: Promise ->
-      if (PlaybackService.running) withPlayer(promise) { state() } else promise.resolve(state())
+      if (PlaybackService.instance != null) withPlayer(promise) { state() } else promise.resolve(state())
     }.runOnQueue(Queues.MAIN)
 
     // index 가 null 이면 아무 곡에서나 시작한다(섞어 듣기)
     AsyncFunction("play") { tracks: List<Track>, index: Int?, shuffle: Boolean?, promise: Promise ->
       withPlayer(promise) { p ->
         if (shuffle != null) p.shuffleModeEnabled = shuffle
-        p.setMediaItems(tracks.map(::toItem), index ?: tracks.indices.random(), 0)
+        p.setMediaItems(tracks.map(Track::toItem), index ?: tracks.indices.random(), 0)
         p.prepare()
         p.play()
       }
@@ -113,22 +101,47 @@ class MusicPlayerModule : Module() {
       controller?.let { p -> (p.mediaItemCount - 1 downTo 0).filter { p.getMediaItemAt(it).mediaId == id }.forEach(p::removeMediaItem) }
     }.runOnQueue(Queues.MAIN)
 
-    // 실제로 나올 순서대로 돌려준다(섞어 듣기면 섞인 순서)
-    AsyncFunction("getQueue") {
-      val p = controller
-      val list = mutableListOf<Map<String, Any?>>()
-      if (p != null) {
-        val timeline = p.currentTimeline
-        var i = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(p.shuffleModeEnabled)
-        while (i != C.INDEX_UNSET) {
-          list += describe(p.getMediaItemAt(i)) + mapOf("index" to i)
-          i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+    // 아래의 순서는 모두 실제로 나올 순서다(섞어 듣기면 섞인 순서). 바뀐 목록을 돌려준다
+    AsyncFunction("getQueue") { queue() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("move") { from: Int, to: Int ->
+      PlaybackService.instance?.move(from, to)
+      queue()
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("removeAt") { index: Int ->
+      PlaybackService.instance?.removeAt(index)
+      queue()
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("insert") { track: Track, next: Boolean -> PlaybackService.instance?.insert(track, next) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("rename") { id: String, title: String, artist: String -> PlaybackService.instance?.rename(id, title, artist) }.runOnQueue(Queues.MAIN)
+
+    // 분. 0 이면 지금 노래가 끝날 때, null 이면 끄기
+    AsyncFunction("setSleep") { minutes: Double? ->
+      PlaybackService.instance?.sleep?.let {
+        when (minutes) {
+          null -> it.clear()
+          0.0 -> it.startAtSongEnd()
+          else -> it.start((minutes * 60_000).toLong())
         }
       }
-      list
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("getPlays") { History.of(context).summary() }
+
+    // 「이 노래 뭐지?」 위젯을 눌러서 열렸는지. 한 번 답하면 지운다
+    AsyncFunction("takeFindRequest") { appContext.currentActivity?.intent?.let(FindWidget::take) ?: false }.runOnQueue(Queues.MAIN)
+    OnNewIntent { if (FindWidget.isFind(it)) sendEvent("find") }
+
+    // 홈 화면에 위젯을 넣겠냐고 묻는 창을 띄운다. 그럴 수 없는 폰이면 false
+    AsyncFunction("addWidget") { find: Boolean ->
+      val manager = AppWidgetManager.getInstance(context)
+      manager.isRequestPinAppWidgetSupported &&
+        manager.requestPinAppWidget(ComponentName(context, if (find) FindWidget::class.java else PlayerWidget::class.java), null, null)
+    }.runOnQueue(Queues.MAIN)
+
+    OnCreate { PlaybackService.onSleepChange = { sendEvent("state", state()) } }
+
     OnDestroy {
+      PlaybackService.onSleepChange = null
       connection?.let { MediaController.releaseFuture(it) }
       connection = null
       controller = null
@@ -136,6 +149,10 @@ class MusicPlayerModule : Module() {
   }
 
   private fun isOn(p: Player) = p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+
+  private fun queue() = PlaybackService.instance?.queue().orEmpty().map { (index, track) ->
+    mapOf("id" to track.id, "title" to track.title, "artist" to track.artist, "art" to track.art, "index" to index)
+  }
 
   private fun describe(item: MediaItem) = mapOf(
     "id" to item.mediaId,
@@ -156,29 +173,13 @@ class MusicPlayerModule : Module() {
       "duration" to if (p.duration == C.TIME_UNSET) 0.0 else p.duration.toDouble(),
       "hasNext" to p.hasNextMediaItem(),
       "shuffle" to p.shuffleModeEnabled,
+      "sleep" to PlaybackService.instance?.sleep?.takeIf { it.isOn }?.let { mapOf("atSongEnd" to it.atSongEnd, "left" to it.left.toDouble()) },
       "repeat" to when (p.repeatMode) {
         Player.REPEAT_MODE_ONE -> "one"
         Player.REPEAT_MODE_ALL -> "all"
         else -> "off"
       },
     )
-  }
-
-  private fun toItem(t: Track): MediaItem {
-    val uri = Uri.parse(t.uri)
-    return MediaItem.Builder()
-      .setMediaId(t.id)
-      .setUri(uri)
-      .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-      .setMediaMetadata(
-        MediaMetadata.Builder()
-          .setTitle(t.title)
-          .setArtist(t.artist.ifEmpty { null })
-          .setAlbumTitle(t.album.ifEmpty { null })
-          .setArtworkUri(t.art?.let(Uri::parse))
-          .build()
-      )
-      .build()
   }
 
   /** 재생기에 붙은 뒤 work 를 한다. 아직 없으면 띄운다 */

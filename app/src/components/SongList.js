@@ -21,8 +21,8 @@ export function PlayButtons({ songs, t, style }) {
   );
 }
 
-/** 노래 목록. 누르면 그 노래부터 이 목록을 차례로 틀고 재생 화면을 연다. onOpen 을 주면 누를 때 대신 그것을 한다 */
-export default function SongList({ songs, t, header, empty, showSource, ads, onOpen, listRef }) {
+/** 노래 목록. 누르면 그 노래부터 이 목록을 차례로 틀고 재생 화면을 연다. onOpen 을 주면 누를 때 대신 그것을 한다. ranked = 순위와 들은 횟수 */
+export default function SongList({ songs, t, header, empty, showSource, ads, ranked, onOpen }) {
   const navigation = useNavigation();
   const { track } = usePlayer();
   const [menuSong, setMenuSong] = useState(null);
@@ -43,12 +43,11 @@ export default function SongList({ songs, t, header, empty, showSource, ads, onO
   return (
     <>
       <FlatList
-        ref={listRef}
         data={rows}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (item.ad
+        renderItem={({ item, index }) => (item.ad
           ? <AdBanner style={styles.ad} />
-          : <SongRow song={item} t={t} playing={track?.id === item.id} showSource={showSource} onPress={open} onMore={setMenuSong} />)}
+          : <SongRow song={item} t={t} playing={track?.id === item.id} showSource={showSource} rank={ranked && index + 1} note={ranked && t.timesPlayed.replace('{n}', item.plays)} onPress={open} onMore={setMenuSong} />)}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         initialNumToRender={12}

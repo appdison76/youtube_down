@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Modal, Pressable, StyleSheet } from 'react-native';
+import { View, Modal, Pressable, KeyboardAvoidingView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
 
@@ -8,10 +8,10 @@ export default function BottomSheet({ visible, onClose, closeLabel, children }) 
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.back}>
+      <KeyboardAvoidingView behavior="padding" style={styles.back}>
         <Pressable style={styles.fill} onPress={onClose} accessibilityLabel={closeLabel} />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>{children}</View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

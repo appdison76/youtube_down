@@ -1,4 +1,13 @@
 <resources>
   <string name="music_player_shuffle">随机播放</string>
   <string name="music_player_repeat">循环播放</string>
+  <string name="music_player_play">播放</string>
+  <string name="music_player_pause">暂停</string>
+  <string name="music_player_previous">上一首</string>
+  <string name="music_player_next">下一首</string>
+  <string name="music_player_widget_name">播放音乐</string>
+  <string name="music_player_widget_about">在主屏幕上直接播放和切歌</string>
+  <string name="music_player_widget_empty">播放歌曲后会显示在这里</string>
+  <string name="music_player_find_title">这是什么歌？</string>
+  <string name="music_player_find_hint">点一下马上找</string>
 </resources>

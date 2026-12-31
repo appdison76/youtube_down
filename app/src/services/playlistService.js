@@ -133,10 +133,10 @@ export const assignFileToPlaylist = async (fileUri, playlistDataArray) => {
       throw new Error('Database not initialized');
     }
     
-    // 기존 플레이리스트 관계 제거
+    // 빠진 플레이리스트에서만 뺀다. 모두 지웠다 다시 넣으면 담은 순서가 바뀐다
     await database.runAsync(
-      'DELETE FROM files_playlists WHERE file_uri = ?',
-      [fileUri]
+      `DELETE FROM files_playlists WHERE file_uri = ? AND playlist_id NOT IN (${playlistDataArray.map(() => '?').join(',')})`,
+      [fileUri, ...playlistDataArray.map((p) => p.playlist_id)]
     );
 
     // 새 플레이리스트 관계 추가
@@ -182,12 +182,24 @@ export const assignFileToPlaylist = async (fileUri, playlistDataArray) => {
   }
 };
 
-/** 모든 노래가 어느 플레이리스트에 들어 있는지. 파일 주소 → [playlist_id] */
+/** 노래들을 차례대로 담은 새 재생목록을 만든다 */
+export const createPlaylistWith = async (playlistName, fileUris) => {
+  const playlistId = await createPlaylist(playlistName);
+  const database = await getDatabase();
+  await database.withTransactionAsync(async () => {
+    for (const uri of fileUris) {
+      await database.runAsync('INSERT OR IGNORE INTO files_playlists (file_uri, playlist_id) VALUES (?, ?)', [uri, playlistId]);
+    }
+  });
+  return playlistId;
+};
+
+/** 모든 노래가 어느 재생목록에 몇 번째로 들어 있는지. 파일 주소 → { playlist_id: 담은 순서 } */
 export const getAllPlaylistSongs = async () => {
   const database = await getDatabase();
-  const rows = await database.getAllAsync('SELECT file_uri, playlist_id FROM files_playlists');
+  const rows = await database.getAllAsync('SELECT file_uri, playlist_id, rowid AS place FROM files_playlists');
   const map = new Map();
-  rows.forEach((r) => map.set(r.file_uri, [...(map.get(r.file_uri) || []), r.playlist_id]));
+  rows.forEach((r) => map.set(r.file_uri, { ...map.get(r.file_uri), [r.playlist_id]: r.place }));
   return map;
 };
 

@@ -61,6 +61,12 @@ const getDatabase = async () => {
             found_at INTEGER NOT NULL
           );
           
+          CREATE TABLE IF NOT EXISTS song_names (
+            song TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL DEFAULT ''
+          );
+          
           CREATE INDEX IF NOT EXISTS idx_favorites_added_at ON favorites(created_at);
           CREATE INDEX IF NOT EXISTS idx_favorites_pins_favorite ON favorites_pins(favorite_id);
           CREATE INDEX IF NOT EXISTS idx_favorites_pins_pin ON favorites_pins(pin_id);
@@ -359,6 +365,18 @@ export const updatePinName = async (pinId, newName) => {
     console.error('[Database] Error updating pin name:', error);
     throw error;
   }
+};
+
+// ── 직접 고친 노래 이름. song = 영상 번호, 없으면 파일 주소 ──
+
+export const setSongName = async (song, title, artist) => {
+  const database = await getDatabase();
+  await database.runAsync('INSERT OR REPLACE INTO song_names (song, title, artist) VALUES (?, ?, ?)', [song, title, artist]);
+};
+
+export const getSongNames = async () => {
+  const database = await getDatabase();
+  return database.getAllAsync('SELECT song, title, artist FROM song_names');
 };
 
 // ── 내가 찾은 노래 (폰 안에만 저장) ──

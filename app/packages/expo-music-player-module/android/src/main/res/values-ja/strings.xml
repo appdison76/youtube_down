@@ -1,4 +1,13 @@
 <resources>
   <string name="music_player_shuffle">シャッフル</string>
   <string name="music_player_repeat">リピート</string>
+  <string name="music_player_play">再生</string>
+  <string name="music_player_pause">一時停止</string>
+  <string name="music_player_previous">前の曲</string>
+  <string name="music_player_next">次の曲</string>
+  <string name="music_player_widget_name">再生</string>
+  <string name="music_player_widget_about">ホーム画面ですぐ聴いて、曲送りもできます</string>
+  <string name="music_player_widget_empty">曲を再生するとここに表示されます</string>
+  <string name="music_player_find_title">この曲なに？</string>
+  <string name="music_player_find_hint">タップですぐ検索</string>
 </resources>
