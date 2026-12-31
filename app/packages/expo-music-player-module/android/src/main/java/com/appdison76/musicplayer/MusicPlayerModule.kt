@@ -18,6 +18,7 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlin.concurrent.thread
 
 @OptIn(UnstableApi::class)
 class MusicPlayerModule : Module() {
@@ -44,7 +45,7 @@ class MusicPlayerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MusicPlayerModule")
-    Events("state", "failed", "find")
+    Events("state", "failed", "find", "open")
 
     // 앱 화면만 다시 열린 경우 이미 나오고 있는 노래에 이어 붙는다
     AsyncFunction("getState") { promise: Promise ->
@@ -129,7 +130,47 @@ class MusicPlayerModule : Module() {
 
     // 「이 노래 뭐지?」 위젯을 눌러서 열렸는지. 한 번 답하면 지운다
     AsyncFunction("takeFindRequest") { appContext.currentActivity?.intent?.let(FindWidget::take) ?: false }.runOnQueue(Queues.MAIN)
-    OnNewIntent { if (FindWidget.isFind(it)) sendEvent("find") }
+    OnNewIntent {
+      if (FindWidget.isFind(it)) sendEvent("find")
+      if (OpenedMusic.isOpen(it)) sendEvent("open")
+    }
+
+    // 다른 앱에서 열거나 공유한 음악. 보내 온 것이 없으면 null, 열 수 있는 것이 없으면 빈 목록
+    AsyncFunction("takeOpened") { promise: Promise ->
+      val uris = appContext.currentActivity?.intent?.let(OpenedMusic::take).orEmpty()
+      val using = PlaybackService.instance?.queue().orEmpty().map { it.second.uri }.toSet()
+      if (uris.isEmpty()) return@AsyncFunction promise.resolve(null)
+      val context = context
+      thread {
+        try {
+          promise.resolve(OpenedMusic.copy(context, uris, using))
+        } catch (e: Exception) {
+          promise.reject("OPEN_ERROR", e.message, e)
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    // 음색. own = 직접 맞춘 다섯 값(데시벨)
+    AsyncFunction("getTone") { mapOf("name" to Tone.name(context), "own" to Tone.own(context)) }
+    AsyncFunction("setTone") { name: String, own: List<Int>? ->
+      Tone.set(context, name, own)
+      mapOf("name" to Tone.name(context), "own" to Tone.own(context))
+    }
+
+    // 이어폰과 차 설정
+    AsyncFunction("getSound") { SoundSettings.ALL.keys.associateWith { SoundSettings.isOn(context, it) } }
+    AsyncFunction("setSound") { key: String, on: Boolean ->
+      SoundSettings.set(context, key, on)
+      PlaybackService.instance?.applySettings()
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("openVideo") { uri: String, title: String ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      activity.startActivity(VideoActivity.intent(activity, uri, title))
+    }.runOnQueue(Queues.MAIN)
+
+    // 차 화면에 보여 줄 노래 목록
+    AsyncFunction("setCatalog") { json: String -> Catalog.save(context, json) }
 
     // 홈 화면에 위젯을 넣겠냐고 묻는 창을 띄운다. 그럴 수 없는 폰이면 false
     AsyncFunction("addWidget") { find: Boolean ->

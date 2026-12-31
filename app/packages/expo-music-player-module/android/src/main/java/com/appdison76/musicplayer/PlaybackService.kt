@@ -14,21 +14,28 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /** 앱 화면이 꺼져 있어도 이어지는 음악 재생. 알림과 잠금 화면의 버튼도 여기서 나온다 */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
   companion object {
     /** 떠 있는 재생기. 떠 있지 않으면 상태를 보려고 일부러 띄우지 않는다 */
     @Volatile
@@ -47,23 +54,30 @@ class PlaybackService : MediaSessionService() {
     private const val REPEAT = "melodysnap.repeat"
   }
 
-  private var session: MediaSession? = null
+  private var session: MediaLibrarySession? = null
   private var newList = false
   private lateinit var player: ExoPlayer
   lateinit var sleep: SleepTimer
     private set
   private lateinit var counter: PlayCounter
+  private val wired by lazy { WiredWatcher(this) }
+  private val presses = PressCounter(::pressed)
   private val background = Executors.newSingleThreadExecutor()
   private val prefs by lazy { getSharedPreferences("music_player", Context.MODE_PRIVATE) }
 
   override fun onCreate() {
     super.onCreate()
     val music = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
-    player = ExoPlayer.Builder(this)
+    Tone.load(this)
+    val sound = object : DefaultRenderersFactory(this) {
+      override fun buildAudioSink(context: Context, floatOutput: Boolean, speedInOutput: Boolean): AudioSink =
+        DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(ToneProcessor())).build()
+    }
+    player = ExoPlayer.Builder(this, sound)
       .setAudioAttributes(music, true) // 전화나 다른 앱 소리가 나면 멈춘다
-      .setHandleAudioBecomingNoisy(true) // 이어폰을 빼면 멈춘다
       .setWakeMode(C.WAKE_MODE_LOCAL)
       .build()
+    applySettings()
     player.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
     player.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF)
     player.addListener(object : Player.Listener {
@@ -108,9 +122,10 @@ class PlaybackService : MediaSessionService() {
     counter = PlayCounter(player) { id -> background.execute { History.of(this).add(id) } }
     player.addListener(sleep)
     player.addListener(counter)
+    wired.start()
     instance = this
 
-    val builder = MediaSession.Builder(this, player).setCallback(Callback()).setMediaButtonPreferences(buttons(player))
+    val builder = MediaLibrarySession.Builder(this, player, Callback()).setMediaButtonPreferences(buttons(player))
     packageManager.getLaunchIntentForPackage(packageName)?.let {
       it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
       builder.setSessionActivity(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
@@ -119,12 +134,14 @@ class PlaybackService : MediaSessionService() {
     setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.music_player_note) })
   }
 
-  override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+  override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
   override fun onDestroy() {
     instance = null
     sleep.reset()
     counter.stop()
+    presses.stop()
+    wired.stop()
     session?.run {
       player.release()
       release()
@@ -149,6 +166,18 @@ class PlaybackService : MediaSessionService() {
     if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition(player.currentTimeline.getFirstWindowIndex(player.shuffleModeEnabled))
     if (player.playbackState == Player.STATE_IDLE) player.prepare()
     player.play()
+  }
+
+  /** 이어폰을 빼면 멈출지 */
+  fun applySettings() = player.setHandleAudioBecomingNoisy(SoundSettings.isOn(this, SoundSettings.STOP_ON_UNPLUG))
+
+  private fun pressed(times: Int) {
+    when (times) {
+      1 -> return toggle()
+      2 -> player.seekToNext()
+      else -> if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem() else player.seekTo(0)
+    }
+    if (!isOn) toggle()
   }
 
   fun next() = player.seekToNext()
@@ -233,14 +262,20 @@ class PlaybackService : MediaSessionService() {
     )
   }
 
-  private inner class Callback : MediaSession.Callback {
+  /** 우리 앱, 시스템, 차 화면. 이들에게만 노래 목록을 보여 주고 고르게 한다 */
+  private fun isFriend(session: MediaSession, who: MediaSession.ControllerInfo) =
+    who.uid == Process.myUid() || who.isTrusted || session.isAutoCompanionController(who) || session.isAutomotiveController(who)
+
+  private inner class Callback : MediaLibrarySession.Callback {
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-      val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+      val friend = isFriend(session, controller)
+      val commands = (if (friend) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
         .add(SessionCommand(SHUFFLE, Bundle.EMPTY))
         .add(SessionCommand(REPEAT, Bundle.EMPTY))
         .build()
       val player = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-      if (controller.uid != Process.myUid()) player.removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
+      if (controller.uid != Process.myUid()) player.remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+      if (!friend) player.remove(Player.COMMAND_SET_MEDIA_ITEM)
       return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
         .setAvailableSessionCommands(commands)
         .setAvailablePlayerCommands(player.build())
@@ -258,7 +293,52 @@ class PlaybackService : MediaSessionService() {
 
     override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
       newList = true
+      if (controller.uid != Process.myUid()) return choose(mediaItems)
       return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+    }
+
+    /** 차 화면에서 고르거나 말로 찾은 노래. 밖에서 준 파일 주소는 쓰지 않고 우리 목록에 있는 것만 튼다 */
+    private fun choose(items: List<MediaItem>): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = later {
+      val item = items.first()
+      val words = item.requestMetadata.searchQuery
+      val (songs, start) = if (words == null) {
+        Catalog.open(this@PlaybackService, item.mediaId)
+      } else {
+        Catalog.search(this@PlaybackService, words).takeIf { it.isNotEmpty() }?.let { it to if (words.isBlank()) it.indices.random() else 0 }
+      } ?: throw IllegalStateException("없는 노래")
+      MediaSession.MediaItemsWithStartPosition(songs.map(Track::toItem), start, 0)
+    }
+
+    private fun <T : Any> later(work: () -> T): ListenableFuture<T> = Futures.submit(Callable { work() }, background)
+
+    override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
+      Futures.immediateFuture(LibraryResult.ofItem(Catalog.root(this@PlaybackService), params))
+
+    override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> = later {
+      Catalog.item(this@PlaybackService, mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+    }
+
+    override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = later {
+      Catalog.children(this@PlaybackService, parentId)?.let { LibraryResult.ofItemList(part(it, page, pageSize), params) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+    }
+
+    override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> {
+      background.execute { session.notifySearchResultChanged(browser, query, Catalog.search(this@PlaybackService, query).size, params) }
+      return Futures.immediateFuture(LibraryResult.ofVoid())
+    }
+
+    override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = later {
+      LibraryResult.ofItemList(part(Catalog.found(this@PlaybackService, query), page, pageSize), params)
+    }
+
+    private fun part(items: List<MediaItem>, page: Int, size: Int) = items.drop((page.toLong() * size).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(size)
+
+    // 이어폰 버튼. 알림에 있는 버튼은 기다리지 않고 바로 듣는다. 앱이 꺼져 있다가 이어폰 버튼으로 켜졌을 때도 알림이 누른 것처럼 오는데, 그때는 목록이 비어 있다
+    override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+      val key = intent.parcel<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+      if (!PressCounter.isPress(key) || (player.mediaItemCount > 0 && session.isMediaNotificationController(controllerInfo))) return false
+      if (key!!.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) presses.press()
+      return true
     }
 
     // 꺼져 있던 재생기를 위젯이나 이어폰의 재생 버튼으로 켰을 때

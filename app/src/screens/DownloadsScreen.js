@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, TextInput, FlatList, ScrollView, TouchableOpacity, ActivityIndicator, Alert, AppState, Keyboard, Linking, StyleSheet, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import * as IntentLauncher from 'expo-intent-launcher';
 import Artwork from '../components/Artwork';
 import BottomSheet from '../components/BottomSheet';
 import Playlists from '../components/Playlists';
@@ -11,10 +10,8 @@ import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
-import MediaStoreModule from '../modules/MediaStoreModule';
-import { askPhoneMusic, refreshLibrary, songsIn, useLibrary } from '../services/musicLibrary';
-import { pausePlayer } from '../services/player';
-import { noteUse } from '../services/usage';
+import { askPhoneMusic, askPhoneVideos, refreshLibrary, songsIn, useLibrary } from '../services/musicLibrary';
+import { playVideo } from '../services/player';
 
 const SORTS = {
   newest: (a, b) => b.addedAt - a.addedAt,
@@ -49,12 +46,14 @@ export default function DownloadsScreen({ navigation }) {
   const { width } = useWindowDimensions();
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage] || translations.ko;
-  const { ready, songs, videos, playlists, permission } = useLibrary();
+  const { ready, songs, videos, playlists, permission, videoPermission } = useLibrary();
   const [tab, setTab] = useState('tabSongs');
   const [source, setSource] = useState('all');
   const [sort, setSort] = useState('newest');
   const [query, setQuery] = useState(null); // null = 찾기 닫힘
   const [choosing, setChoosing] = useState(false);
+  const isVideos = tab === 'video';
+  const hasPhone = isVideos ? videoPermission !== 'none' : permission; // 폰의 것도 나오는지
 
   // 다른 화면이나 다른 앱에서 노래가 늘거나 지워졌을 수 있다
   useFocusEffect(useCallback(() => {
@@ -63,16 +62,13 @@ export default function DownloadsScreen({ navigation }) {
     return () => sub.remove();
   }, []));
 
-  const tabs = ['tabSongs', 'albums', 'artists', 'playlists', videos.length && 'video'].filter(Boolean);
-  useEffect(() => {
-    if (tab === 'video' && !videos.length) setTab('tabSongs');
-  }, [tab, videos.length]);
+  const tabs = ['tabSongs', 'albums', 'artists', 'playlists', 'video'];
 
   const words = (query || '').trim().toLowerCase();
-  const shown = useMemo(() => (tab === 'video' ? videos : songs)
-    .filter((s) => tab === 'video' || !SOURCES[source] || s.source === SOURCES[source])
+  const shown = useMemo(() => (isVideos ? videos : songs)
+    .filter((s) => !hasPhone || !SOURCES[source] || s.source === SOURCES[source])
     .filter((s) => !words || `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(words))
-    .sort(SORTS[sort]), [tab, songs, videos, source, sort, words]);
+    .sort(SORTS[sort]), [isVideos, hasPhone, songs, videos, source, sort, words]);
   const groups = useMemo(() => {
     if (tab === 'albums') return groupBy(songs.filter((s) => s.album), 'album');
     if (tab === 'artists') return groupBy(songs, 'artist');
@@ -86,18 +82,16 @@ export default function DownloadsScreen({ navigation }) {
 
   const allowPhone = async () => {
     try {
-      if (await askPhoneMusic() === 'never_ask_again') Linking.openSettings();
+      const canAsk = isVideos ? await askPhoneVideos() : (await askPhoneMusic()) !== 'never_ask_again';
+      if (!canAsk) Linking.openSettings();
     } catch (error) {
       console.error('[MyMusic] permission', error);
     }
   };
 
   const openVideo = useCallback(async (video) => {
-    noteUse('play');
-    pausePlayer();
     try {
-      const data = await MediaStoreModule.getContentUri(video.uri.replace('file://', ''));
-      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', { data, type: 'video/mp4', flags: 1 });
+      await playVideo(video.uri, video.title);
     } catch (error) {
       console.error('[MyMusic] video', error);
       Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
@@ -106,11 +100,11 @@ export default function DownloadsScreen({ navigation }) {
 
   const openGroup = (group) => navigation.navigate('SongGroup', { kind: tab, id: group.id, name: group.name });
 
-  const phoneCard = ready && permission === false ? (
+  const phoneCard = ready && (isVideos ? videoPermission !== 'all' : permission === false) ? (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{t.phoneMusicTitle}</Text>
-      <Text style={styles.cardHint}>{t.phoneMusicHint}</Text>
-      <PillButton small primary icon="phone-portrait-outline" title={t.phoneMusicButton} onPress={allowPhone} />
+      <Text style={styles.cardTitle}>{!isVideos ? t.phoneMusicTitle : hasPhone ? t.phoneVideoSome : t.phoneVideoTitle}</Text>
+      <Text style={styles.cardHint}>{!isVideos ? t.phoneMusicHint : hasPhone ? t.phoneVideoSomeHint : t.phoneVideoHint}</Text>
+      <PillButton small primary icon="phone-portrait-outline" title={!isVideos ? t.phoneMusicButton : hasPhone ? t.phoneVideoMore : t.phoneVideoButton} onPress={allowPhone} />
     </View>
   ) : null;
 
@@ -146,23 +140,23 @@ export default function DownloadsScreen({ navigation }) {
         ))}
       </ScrollView>
 
-      {tab === 'tabSongs' || tab === 'video' ? (
+      {tab === 'tabSongs' || isVideos ? (
         <SongList
           key={tab}
           songs={shown}
           t={t}
           ads
-          showSource={tab === 'tabSongs' && permission}
-          onOpen={tab === 'video' ? openVideo : undefined}
-          empty={phoneCard && tab === 'tabSongs' && !words ? null : nothing(t.noSongs)}
+          showSource={hasPhone}
+          onOpen={isVideos ? openVideo : undefined}
+          empty={phoneCard && !words ? null : nothing(isVideos ? t.noVideos : t.noSongs)}
           header={(
             <>
-              {tab === 'tabSongs' ? phoneCard : null}
+              {words ? null : phoneCard}
               {tab === 'tabSongs' ? <PlayButtons songs={shown} t={t} /> : null}
-              {shown.length ? (
+              {shown.length || source !== 'all' ? (
                 <TouchableOpacity style={styles.sort} onPress={() => setChoosing(true)} accessibilityRole="button">
-                  <Text style={styles.count}>{t.songCount.replace('{n}', shown.length)}</Text>
-                  <Text style={styles.sortText}>{[tab === 'tabSongs' && permission && t[source], t[sort]].filter(Boolean).join(' · ')}</Text>
+                  <Text style={styles.count}>{(isVideos ? t.videoCount : t.songCount).replace('{n}', shown.length)}</Text>
+                  <Text style={styles.sortText}>{[hasPhone && t[source], t[sort]].filter(Boolean).join(' · ')}</Text>
                   <Ionicons name="chevron-down" size={15} color={C.sub} />
                 </TouchableOpacity>
               ) : null}
@@ -219,7 +213,7 @@ export default function DownloadsScreen({ navigation }) {
       )}
 
       <BottomSheet visible={choosing} onClose={() => setChoosing(false)} closeLabel={t.close}>
-        {tab === 'tabSongs' && permission ? (
+        {hasPhone ? (
           <View style={styles.sources}>
             {Object.keys(SOURCES).map((name) => (
               <TouchableOpacity key={name} style={[styles.tab, styles.sourceTab, source === name && styles.tabOn]} onPress={() => { setSource(name); setChoosing(false); }} accessibilityRole="button" accessibilityState={{ selected: source === name }}>

@@ -10,4 +10,15 @@
   <string name="music_player_widget_empty">노래를 틀면 여기에 나와요</string>
   <string name="music_player_find_title">이 노래 뭐지?</string>
   <string name="music_player_find_hint">누르면 바로 찾아요</string>
+  <string name="music_player_lists">재생목록</string>
+  <string name="music_player_songs">노래</string>
+  <string name="music_player_artists">가수</string>
+  <string name="music_player_albums">앨범</string>
+  <string name="music_player_count">%d곡</string>
+  <string name="music_player_most">많이 들은 노래</string>
+  <string name="music_player_recent">최근에 들은 노래</string>
+  <string name="music_player_added">최근에 넣은 노래</string>
+  <string name="music_player_forgotten">오래 안 들은 노래</string>
+  <string name="music_player_video_close">닫기</string>
+  <string name="music_player_video_error">이 영상은 틀 수 없어요</string>
 </resources>

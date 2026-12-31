@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/music_player_video_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="#000000">
+  <androidx.media3.ui.PlayerView
+    android:id="@+id/music_player_video"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:show_buffering="when_playing" />
+  <LinearLayout
+    android:id="@+id/music_player_video_top"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingEnd="16dp">
+    <ImageButton
+      android:id="@+id/music_player_video_close"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:background="?android:attr/selectableItemBackgroundBorderless"
+      android:contentDescription="@string/music_player_video_close"
+      android:src="@drawable/music_player_back" />
+    <TextView
+      android:id="@+id/music_player_video_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="#FFFFFF"
+      android:textSize="16sp" />
+  </LinearLayout>
+</FrameLayout>

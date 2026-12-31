@@ -10,6 +10,9 @@ import { songName } from './songName';
 const DOWNLOAD_DIR = `${FileSystem.documentDirectory}downloads/`;
 const METADATA_DIR = `${FileSystem.documentDirectory}metadata/`;
 const THUMBNAIL_CACHE_DIR = `${FileSystem.documentDirectory}thumbnails/`;
+const AUDIO_FILE = /\.(m4a|mp3|aac|ogg|oga|opus|flac|wav)$/i;
+const AUDIO_TYPES = { mp3: 'audio/mpeg', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', wav: 'audio/wav' };
+const audioType = (fileUri) => AUDIO_TYPES[fileUri.split('.').pop().toLowerCase()] || 'audio/mp4';
 
 // true = 최소 경로 테스트: video-info 없음, Pre-check 없음, 첫 URL만 (원인 파악용)
 const MINIMAL_DOWNLOAD_TEST = false;
@@ -154,7 +157,7 @@ export const getDownloadedFiles = async () => {
       
       if (fileInfo.exists && fileInfo.size > 0) {
         const isVideo = fileName.endsWith('.mp4');
-        const isAudio = fileName.endsWith('.m4a') || fileName.endsWith('.mp3');
+        const isAudio = AUDIO_FILE.test(fileName);
         
         if (isVideo || isAudio) {
           // 메타데이터 파일 읽기 (확장자 포함: {videoId}.mp4.json 또는 {videoId}.m4a.json)
@@ -253,6 +256,18 @@ export const getDownloadedFiles = async () => {
   }
 };
 
+/** 앱 안의 폴더에 이미 있는 음악 파일을 저장한 음악으로 삼는다. 설명 파일이 있어야 목록에 나온다 */
+export const keepDownloadedFile = async (fileUri, { title, author, thumbnail }) => {
+  await ensureDirectories();
+  const fileName = fileUri.split('/').pop();
+  const metadata = {
+    title, author, thumbnail, videoId: null, status: 'completed',
+    displayFileName: `${sanitizeFileName(title)}.${fileName.split('.').pop()}`,
+    downloadedAt: new Date().toISOString(), downloadedAtTimestamp: Date.now(),
+  };
+  await FileSystem.writeAsStringAsync(`${METADATA_DIR}${fileName}.json`, JSON.stringify(metadata));
+};
+
 // 불완전한 파일 정리
 export const cleanupIncompleteFiles = async () => {
   try {
@@ -314,6 +329,12 @@ export const getVideoInfo = async (url) => {
   }
 };
 
+/** 폰에 있는 파일을 다른 앱으로 보낸다 */
+export const sharePhoneFile = (uri, mime, fileName) => {
+  noteUse('share');
+  return MediaStoreModule.shareContentUri(uri, mime, fileName);
+};
+
 // 파일 공유
 export const shareDownloadedFile = async (fileUri, fileName, isVideo, videoId = null) => {
   noteUse('share');
@@ -338,7 +359,7 @@ export const shareDownloadedFile = async (fileUri, fileName, isVideo, videoId = 
     if (Platform.OS === 'android' && MediaStoreModule && typeof MediaStoreModule.getContentUri === 'function') {
       try {
         const contentUri = await MediaStoreModule.getContentUri(fileUri);
-        const mimeType = isVideo ? 'video/mp4' : 'audio/mp4';
+        const mimeType = isVideo ? 'video/mp4' : audioType(fileUri);
         await MediaStoreModule.shareContentUri(contentUri, mimeType, fileName);
         return;
       } catch (error) {

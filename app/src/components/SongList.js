@@ -10,6 +10,13 @@ import { playSongs, usePlayer } from '../services/player';
 const FIRST_AD = 5; // 다섯 번째 노래 다음에 한 번
 const AD_EVERY = 12; // 그 뒤로는 열두 곡마다
 
+/** 밀리초를 3:05 나 1:02:05 로 */
+const lengthOf = (ms) => {
+  const s = Math.round(ms / 1000);
+  const two = (n) => String(n).padStart(2, '0');
+  return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+};
+
 /** 모두 듣기, 섞어 듣기 버튼 */
 export function PlayButtons({ songs, t, style }) {
   if (!songs.length) return null;
@@ -47,7 +54,7 @@ export default function SongList({ songs, t, header, empty, showSource, ads, ran
         keyExtractor={(item) => item.id}
         renderItem={({ item, index }) => (item.ad
           ? <AdBanner style={styles.ad} />
-          : <SongRow song={item} t={t} playing={track?.id === item.id} showSource={showSource} rank={ranked && index + 1} note={ranked && t.timesPlayed.replace('{n}', item.plays)} onPress={open} onMore={setMenuSong} />)}
+          : <SongRow song={item} t={t} playing={track?.id === item.id} showSource={showSource} rank={ranked && index + 1} note={ranked ? t.timesPlayed.replace('{n}', item.plays) : item.isVideo && item.duration ? lengthOf(item.duration) : null} onPress={open} onMore={setMenuSong} />)}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         initialNumToRender={12}

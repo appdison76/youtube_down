@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -11,12 +12,14 @@ import MusicRecognitionScreen from '../screens/MusicRecognitionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import FoundSongsScreen from '../screens/FoundSongsScreen';
 import PlayerScreen from '../screens/PlayerScreen';
+import ToneScreen from '../screens/ToneScreen';
 import SongGroupScreen from '../screens/SongGroupScreen';
 import MiniPlayer, { withMiniPlayer } from '../components/MiniPlayer';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
+import { onOpenedMusic } from '../services/openedMusic';
 import { onFindWidget } from '../services/player';
 import { noteUse } from '../services/usage';
 
@@ -114,6 +117,9 @@ function MainTabs() {
 }
 
 export default function AppNavigator({ initialUrl }) {
+  const { currentLanguage } = useLanguage();
+  const t = React.useRef(null);
+  t.current = translations[currentLanguage] || translations.ko;
   const navigationRef = React.useRef();
   const [isReady, setIsReady] = React.useState(false);
   const lastProcessedUrl = React.useRef(null);
@@ -205,6 +211,12 @@ export default function AppNavigator({ initialUrl }) {
     return onFindWidget(() => navigationRef.current?.navigate('Main', { screen: 'MusicRecognition', params: { findAt: Date.now() } }));
   }, [isReady]);
 
+  // 다른 앱에서 음악 파일을 열거나 공유했을 때
+  React.useEffect(() => {
+    if (!isReady) return undefined;
+    return onOpenedMusic(() => navigationRef.current?.navigate('Player'), () => Alert.alert(t.current.notice, t.current.openedFailed));
+  }, [isReady]);
+
   return (
     <NavigationContainer
       ref={navigationRef}
@@ -229,6 +241,7 @@ export default function AppNavigator({ initialUrl }) {
           component={FoundSongs}
         />
         <Stack.Screen name="SongGroup" component={SongGroup} />
+        <Stack.Screen name="Tone" component={ToneScreen} />
         <Stack.Screen name="Player" component={PlayerScreen} options={{ animation: 'slide_from_bottom' }} />
       </Stack.Navigator>
     </NavigationContainer>

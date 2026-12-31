@@ -17,7 +17,7 @@ function SongRow({ song, t, playing, showSource, rank, note, onPress, onMore }) 
           <View style={styles.meta}>
             {song.isVideo ? <Ionicons name="videocam" size={13} color={C.sub} /> : null}
             {showSource ? <Text style={[styles.source, song.source === 'app' && styles.sourceApp]}>{song.source === 'app' ? t.inApp : t.inPhone}</Text> : null}
-            <Text style={styles.artist} numberOfLines={1}>{song.artist || t.noArtist}</Text>
+            <Text style={styles.artist} numberOfLines={1}>{song.artist || song.folder || t.noArtist}</Text>
           </View>
         </View>
         {note ? <Text style={styles.note}>{note}</Text> : null}

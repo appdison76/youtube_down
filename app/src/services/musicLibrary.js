@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import Player from 'expo-music-player-module';
 import MediaStoreModule from '../modules/MediaStoreModule';
+import { AUTO_LISTS, autoList } from './autoLists';
 import { deleteFileWithMetadata, getDownloadedFiles, getKnownNames, getThumbnailCachePath } from './downloadService';
 import { setSongName } from './database';
 import { getPlays, renameInQueue } from './player';
@@ -14,7 +16,7 @@ import { plainFileName, songName, videoIdOf } from './songName';
  * playlistPlace = { 재생목록 번호: 담은 순서 }, plays = 최근 한 달에 들은 횟수, lastPlayed = 마지막으로 들은 때
  * copies = 같은 노래라서 감춘 것까지 포함한 폰의 파일 주소들, file = 앱에 저장한 파일 정보(getDownloadedFiles)
  */
-let state = { ready: false, songs: [], videos: [], playlists: [], permission: null };
+let state = { ready: false, songs: [], videos: [], playlists: [], permission: null, videoPermission: null };
 const listeners = new Set();
 const set = (next) => {
   state = { ...state, ...next };
@@ -33,6 +35,22 @@ export const askPhoneMusic = async () => {
   const answer = await PermissionsAndroid.request(PERMISSION);
   if (answer === PermissionsAndroid.RESULTS.GRANTED) await refreshLibrary();
   return answer;
+};
+
+const VIDEO = Platform.Version >= 33 ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_VIDEO : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
+const SOME_VIDEOS = 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED'; // 안드로이드 14부터: 고른 것만 허용
+
+/** 폰의 영상을 볼 수 있는지. 'all' | 'some' | 'none' */
+const checkVideos = async () => {
+  if (await PermissionsAndroid.check(VIDEO)) return 'all';
+  return Platform.Version >= 34 && (await PermissionsAndroid.check(SOME_VIDEOS)) ? 'some' : 'none';
+};
+
+/** 폰의 영상을 봐도 되는지 묻는다. 안드로이드가 더 묻지 않게 되었으면 false */
+export const askPhoneVideos = async () => {
+  const answers = await PermissionsAndroid.requestMultiple(Platform.Version >= 34 ? [VIDEO, SOME_VIDEOS] : [VIDEO]);
+  await refreshLibrary();
+  return answers[VIDEO] !== PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN || answers[SOME_VIDEOS] === PermissionsAndroid.RESULTS.GRANTED;
 };
 
 // 노래가 아닌 소리와, 앨범이 아니라 폴더 이름일 뿐인 것
@@ -103,9 +121,43 @@ const loadPhone = async (knownNames, appSongs) => {
   });
 };
 
+/** 폰의 영상. 앱에 저장한 것과 같은 영상은 그쪽의 copies 로 들어간다 */
+const loadPhoneVideos = async (knownNames, appVideos) => {
+  const byId = new Map(appVideos.filter((v) => v.videoId).map((v) => [v.videoId, v]));
+  const bySize = new Map(appVideos.filter((v) => v.size).map((v) => [v.size, v]));
+  return (await MediaStoreModule.getPhoneVideos()).flatMap((m) => {
+    const videoId = videoIdOf(m.fileName);
+    const same = byId.get(videoId) || bySize.get(m.size);
+    if (same) {
+      same.copies.push(m.uri);
+      return [];
+    }
+    const name = knownNames.get(videoId) || knownNames.get(m.uri) || { title: plainFileName(m.fileName.replace(/\.[^.]+$/, '')) || m.fileName, artist: '' };
+    return [{
+      id: m.uri,
+      uri: m.uri,
+      ...name,
+      album: '',
+      art: m.uri, // 영상의 한 장면이 그림이 된다
+      artZoom: 1,
+      source: 'phone',
+      isVideo: true,
+      videoId,
+      addedAt: m.addedAt,
+      size: m.size,
+      duration: m.duration,
+      mime: m.mime,
+      fileName: m.fileName,
+      folder: m.folder.split('/').filter(Boolean).pop() || '',
+      copies: [m.uri],
+      file: null,
+    }];
+  });
+};
+
 const load = async () => {
-  const [files, knownNames, permitted, playlists, inPlaylists, plays] = await Promise.all([
-    getDownloadedFiles(), getKnownNames(), PermissionsAndroid.check(PERMISSION), getPlaylists(), getAllPlaylistSongs(),
+  const [files, knownNames, permitted, videoPermission, playlists, inPlaylists, plays] = await Promise.all([
+    getDownloadedFiles(), getKnownNames(), PermissionsAndroid.check(PERMISSION), checkVideos(), getPlaylists(), getAllPlaylistSongs(),
     getPlays().catch((error) => {
       console.error('[musicLibrary] plays', error);
       return new Map();
@@ -119,7 +171,13 @@ const load = async () => {
     return [];
   });
   const songs = [...appSongs, ...phone].sort((a, b) => b.addedAt - a.addedAt);
-  const videos = saved.filter((s) => s.isVideo);
+  const appVideos = saved.filter((s) => s.isVideo);
+  let phoneVideos = [];
+  if (videoPermission !== 'none') phoneVideos = await loadPhoneVideos(knownNames, appVideos).catch((error) => {
+    console.error('[musicLibrary] phone videos', error);
+    return [];
+  });
+  const videos = [...appVideos, ...phoneVideos];
   [...songs, ...videos].forEach((song) => {
     song.playlistPlace = inPlaylists.get(song.id) || {};
     song.playlist_ids = Object.keys(song.playlistPlace);
@@ -127,7 +185,25 @@ const load = async () => {
     song.plays = heard?.count || 0;
     song.lastPlayed = heard?.last || 0;
   });
-  set({ ready: true, songs, videos, playlists, permission: permitted });
+  set({ ready: true, songs, videos, playlists, permission: permitted, videoPermission });
+  saveForCar(songs, playlists).catch((error) => console.error('[musicLibrary] car', error));
+};
+
+/** 앱을 열지 않아도 차 화면에 노래가 나오게 목록을 남겨 둔다 */
+let savedForCar = null;
+const saveForCar = async (songs, playlists) => {
+  const place = new Map(songs.map((s, i) => [s.id, i]));
+  const places = (list) => list.map((s) => place.get(s.id));
+  const text = JSON.stringify({
+    songs: songs.map(({ id, uri, title, artist, album, art, artZoom }) => ({ id, uri, title, artist, album, art: art || undefined, artZoom })),
+    lists: [
+      ...AUTO_LISTS.map(({ id }) => ({ id, songs: places(autoList(id, songs)) })),
+      ...playlists.map((p) => ({ id: p.playlist_id, name: p.playlist_name, songs: places(songsIn(p.playlist_id, songs)) })),
+    ],
+  });
+  if (text === savedForCar) return;
+  await Player.setCatalog(text);
+  savedForCar = text;
 };
 
 let loading = null;
@@ -152,6 +228,9 @@ export const refreshLibrary = () => {
 };
 
 export const findSong = (id) => state.songs.find((s) => s.id === id) || state.videos.find((s) => s.id === id);
+
+/** 크기가 똑같은 파일이면 같은 노래로 본다 */
+export const findSameFile = (size) => state.songs.find((s) => size > 0 && s.size === size);
 
 /** 방금 저장한 음악처럼 아직 목록에 없을 수 있는 앱 안의 파일 */
 export const findSavedSong = async (fileUri) => {
@@ -181,6 +260,7 @@ export const deleteSong = async (song, withPhone) => {
   if (song.source === 'app') {
     await FileSystem.deleteAsync(song.file.fileUri, { idempotent: true });
     await deleteFileWithMetadata(song.file.internalName, song.videoId);
+    if (song.file.thumbnail?.startsWith('file:')) await FileSystem.deleteAsync(song.file.thumbnail, { idempotent: true });
   }
   if (withPhone && song.copies.length) await MediaStoreModule.deletePhoneMusic(song.copies);
   await refreshLibrary();

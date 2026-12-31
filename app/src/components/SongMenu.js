@@ -10,7 +10,7 @@ import { showSaveToast } from './SaveToast';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
-import { saveFileToDevice, shareDownloadedFile } from '../services/downloadService';
+import { saveFileToDevice, shareDownloadedFile, sharePhoneFile } from '../services/downloadService';
 import { isForeignSong, openLyrics } from '../services/lyrics';
 import { deleteSong, refreshLibrary } from '../services/musicLibrary';
 import { addToQueue, removeFromPlayer } from '../services/player';
@@ -49,17 +49,18 @@ export default function SongMenu({ song, onClose, onLeave }) {
   };
 
   const askDelete = () => {
+    const question = song.isVideo ? t.deleteVideoTitle : t.deleteSongTitle;
     const name = `${song.title}\n\n`;
     const cancel = { text: t.cancel, style: 'cancel' };
     if (song.source === 'app' && song.copies.length) {
-      Alert.alert(t.deleteSongTitle, `${name}${t.deleteAlsoPhone} ${t.deleteForever}`, [
+      Alert.alert(question, `${name}${song.isVideo ? t.deleteAlsoPhoneVideo : t.deleteAlsoPhone} ${t.deleteForever}`, [
         cancel,
         { text: t.deleteAppOnly, onPress: remove(false) },
         { text: t.deleteBoth, style: 'destructive', onPress: remove(true) },
       ]);
     } else {
       const copies = song.copies.length > 1 ? `${t.deleteCopies.replace('{n}', song.copies.length)} ` : '';
-      Alert.alert(t.deleteSongTitle, `${name}${copies}${t.deleteForever}`, [cancel, { text: t.delete, style: 'destructive', onPress: remove(true) }]);
+      Alert.alert(question, `${name}${copies}${t.deleteForever}`, [cancel, { text: t.delete, style: 'destructive', onPress: remove(true) }]);
     }
   };
 
@@ -74,8 +75,9 @@ export default function SongMenu({ song, onClose, onLeave }) {
     { icon: 'add-circle-outline', label: t.addToPlaylist, onPress: () => { onClose(); setPicking(song); } },
     !song.isVideo && { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(song, currentLanguage)) },
     !song.isVideo && isForeignSong(song, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(song, currentLanguage, true)) },
-    { icon: 'share-social-outline', label: t.shareSongMenu, onPress: run(() => shareSong(song, t)) },
+    (!song.isVideo || song.videoId) && { icon: 'share-social-outline', label: t.shareSongMenu, onPress: run(() => shareSong(song, t)) },
     file && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => shareDownloadedFile(file.fileUri, file.fileName, file.isVideo, file.videoId)) },
+    !file && song.isVideo && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => sharePhoneFile(song.uri, song.mime, song.fileName)) },
     file && !file.isVideo && hasSamsungMusic && { icon: 'musical-notes-outline', label: t.samsungMusic, onPress: run(() => openInSamsungMusic(file).then(refreshLibrary)) },
     file && {
       icon: 'save-outline',
@@ -106,7 +108,7 @@ export default function SongMenu({ song, onClose, onLeave }) {
             <Artwork uri={song.art} zoom={song.artZoom} size={46} />
             <View style={styles.headText}>
               <Text style={styles.title} numberOfLines={1}>{song.title}</Text>
-              <Text style={styles.artist} numberOfLines={1}>{song.artist || t.noArtist}</Text>
+              <Text style={styles.artist} numberOfLines={1}>{song.artist || song.folder || t.noArtist}</Text>
             </View>
           </View>
         ) : null}

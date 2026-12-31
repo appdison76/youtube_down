@@ -8,14 +8,17 @@ import PlaylistPicker from '../components/PlaylistPicker';
 import QueueSheet from '../components/QueueSheet';
 import SleepSheet, { sleepText } from '../components/SleepSheet';
 import SongMenu from '../components/SongMenu';
-import { Screen, IconButton } from '../components/ui';
+import ToneSheet from '../components/ToneSheet';
+import { showSaveToast } from '../components/SaveToast';
+import { Screen, IconButton, PillButton } from '../components/ui';
 import { C, BUTTON_GRADIENT } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
 import { isForeignSong, openLyrics } from '../services/lyrics';
 import { findSong, refreshLibrary, useLibrary } from '../services/musicLibrary';
 import { nextRepeat, nextSong, previousSong, seekTo, togglePlay, toggleShuffle, usePlayer, usePosition, useSleepLeft } from '../services/player';
-import { shareSong } from '../services/shareSong';
+import { isOpened, keepOpened } from '../services/openedMusic';
+import { useTone } from '../services/tone';
 
 const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -90,6 +93,9 @@ export default function PlayerScreen({ navigation }) {
   const sleepLeft = useSleepLeft();
   const [showQueue, setShowQueue] = useState(false);
   const [showSleep, setShowSleep] = useState(false);
+  const [showTone, setShowTone] = useState(false);
+  const [keeping, setKeeping] = useState(false);
+  const tone = useTone().name;
   const [menuSong, setMenuSong] = useState(null);
   const [picking, setPicking] = useState(null);
 
@@ -108,14 +114,24 @@ export default function PlayerScreen({ navigation }) {
     console.error('[PlayerScreen]', error);
     Alert.alert(t.error, t.unknownError);
   });
-  const size = Math.min(width - 56, height * 0.42);
+  const asking = ready && !song && isOpened(track.id);
+  const keep = run(async () => {
+    setKeeping(true);
+    try {
+      await keepOpened(track);
+      showSaveToast({ title: t.openedKept, message: track.title, done: true });
+    } finally {
+      setKeeping(false);
+    }
+  });
+  const size = Math.min(width - 56, height * (asking ? 0.32 : 0.42));
   const actions = [
     { icon: 'list', label: t.upNext, onPress: () => setShowQueue(true) },
     { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(named, currentLanguage)) },
     isForeignSong(named, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(named, currentLanguage, true)) },
+    { icon: 'options-outline', label: t.tone, on: tone !== 'normal', onPress: () => setShowTone(true) },
     { icon: sleepLeft === null ? 'moon-outline' : 'moon', label: sleepText(sleepLeft, t) || t.sleepShort, a11y: t.sleepTimer, on: sleepLeft !== null, onPress: () => setShowSleep(true) },
     song && { icon: 'add-circle-outline', label: t.playlists, a11y: t.addToPlaylist, onPress: () => setPicking(song) },
-    { icon: 'share-social-outline', label: t.share, onPress: run(() => shareSong(named, t)) },
   ].filter(Boolean);
 
   return (
@@ -155,6 +171,16 @@ export default function PlayerScreen({ navigation }) {
           </View>
         </View>
 
+        {asking ? (
+          <View style={styles.ask}>
+            <View style={styles.askText}>
+              <Text style={styles.askTitle}>{t.openedAsk}</Text>
+              <Text style={styles.askHint}>{t.openedHint}</Text>
+            </View>
+            <PillButton primary small title={t.openedKeep} disabled={keeping} style={styles.askButton} onPress={keep} />
+          </View>
+        ) : null}
+
         <View style={styles.actions}>
           {actions.map((a) => (
             <TouchableOpacity key={a.icon} style={styles.action} onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.a11y || a.label}>
@@ -167,6 +193,7 @@ export default function PlayerScreen({ navigation }) {
 
       <QueueSheet visible={showQueue} onClose={() => setShowQueue(false)} t={t} />
       <SleepSheet visible={showSleep} onClose={() => setShowSleep(false)} t={t} />
+      <ToneSheet visible={showTone} onClose={() => setShowTone(false)} onOwn={() => navigation.navigate('Tone')} t={t} />
       <SongMenu song={menuSong} onClose={() => setMenuSong(null)} />
       <PlaylistPicker song={picking} t={t} onClose={() => setPicking(null)} />
     </Screen>
@@ -194,6 +221,11 @@ const styles = StyleSheet.create({
   playIcon: { marginLeft: 4 },
   dot: { position: 'absolute', bottom: 3, left: 20, width: 4, height: 4, borderRadius: 2, backgroundColor: C.accent },
   one: { position: 'absolute', top: 4, right: 4, fontSize: 11, fontWeight: '800', color: C.accent },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, padding: 14, borderWidth: 1, borderColor: C.accent, borderRadius: 18, backgroundColor: C.card },
+  askText: { flex: 1 },
+  askTitle: { fontSize: 16, fontWeight: '700', color: C.text },
+  askHint: { marginTop: 3, fontSize: 13, color: C.sub },
+  askButton: { minWidth: 84 },
   actions: { flexDirection: 'row', paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
   action: { flex: 1, alignItems: 'center', gap: 5, minHeight: 50, justifyContent: 'center', paddingHorizontal: 2 },
   actionText: { fontSize: 12, color: C.sub },

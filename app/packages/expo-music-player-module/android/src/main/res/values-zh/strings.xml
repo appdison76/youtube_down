@@ -10,4 +10,15 @@
   <string name="music_player_widget_empty">播放歌曲后会显示在这里</string>
   <string name="music_player_find_title">这是什么歌？</string>
   <string name="music_player_find_hint">点一下马上找</string>
+  <string name="music_player_lists">播放列表</string>
+  <string name="music_player_songs">歌曲</string>
+  <string name="music_player_artists">歌手</string>
+  <string name="music_player_albums">专辑</string>
+  <string name="music_player_count">%d首</string>
+  <string name="music_player_most">最常听的歌</string>
+  <string name="music_player_recent">最近听过的歌</string>
+  <string name="music_player_added">最近添加的歌</string>
+  <string name="music_player_forgotten">很久没听的歌</string>
+  <string name="music_player_video_close">关闭</string>
+  <string name="music_player_video_error">无法播放此视频</string>
 </resources>

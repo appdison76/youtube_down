@@ -2,16 +2,40 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <!-- 이어폰이나 차가 연결되면 이어서 듣기를 켠 사람에게만 묻는다 -->
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
   <application>
-    <!-- 잠금 화면, 이어폰, 자동차가 재생을 조종할 수 있게 밖에 열어 둔다. 곡 목록은 우리 앱만 바꿀 수 있다(PlaybackService) -->
+    <!-- 잠금 화면, 이어폰, 자동차가 재생을 조종할 수 있게 밖에 열어 둔다. 곡 목록은 우리 앱과 차 화면만 고를 수 있다(PlaybackService) -->
     <service
       android:name=".PlaybackService"
       android:exported="true"
       android:foregroundServiceType="mediaPlayback">
       <intent-filter>
+        <action android:name="androidx.media3.session.MediaLibraryService"/>
         <action android:name="androidx.media3.session.MediaSessionService"/>
+        <action android:name="android.media.browse.MediaBrowserService"/>
       </intent-filter>
     </service>
+    <activity
+      android:name=".VideoActivity"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+      android:exported="false"
+      android:screenOrientation="fullUser"
+      android:theme="@style/MusicPlayerVideo"/>
+    <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/music_player_car"/>
+    <!-- 차 화면이 노래 그림만 읽어 간다 -->
+    <provider android:name=".SongArtProvider" android:authorities="${applicationId}.songart" android:exported="true"/>
+    <receiver android:name=".EarButtonReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MEDIA_BUTTON"/>
+      </intent-filter>
+    </receiver>
+    <receiver android:name=".ConnectReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED"/>
+      </intent-filter>
+    </receiver>
     <receiver android:name=".PlayerWidget" android:label="@string/music_player_widget_name" android:exported="false">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>

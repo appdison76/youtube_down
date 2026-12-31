@@ -27,11 +27,9 @@ import { translations } from '../locales/translations';
 import { removeFavorite, isFavorite, initDatabase } from '../services/database';
 import { noteUse } from '../services/usage';
 import { findSavedSong } from '../services/musicLibrary';
-import { playSongs } from '../services/player';
+import { playSongs, playVideo } from '../services/player';
 import { downloadVideo, downloadAudio, resumeDownload, shareDownloadedFile, saveFileToDevice, sanitizeFileName, getDownloadedFiles, cleanupIncompleteFiles, getVideoInfo, deleteFileWithMetadata, getThumbnailCachePath } from '../services/downloadService';
-import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
-import MediaStoreModule from '../modules/MediaStoreModule';
 import * as Clipboard from 'expo-clipboard';
 import { normalizeYoutubeNavigationUrl } from '../utils/youtubeShare';
 
@@ -77,7 +75,7 @@ export default function SearchScreen({ navigation, route }) {
 
   // 저장이 끝났다는 알림
   const showSavedToast = (item, fileUri, fileName, isVideo) => {
-    const file = { fileUri, fileName, isVideo, videoId: item.id };
+    const file = { fileUri, fileName, title: item.title, isVideo, videoId: item.id };
     showSaveToast({
       title: t.savedShort,
       message: item.title,
@@ -911,186 +909,20 @@ export default function SearchScreen({ navigation, route }) {
     }
   };
 
-  // 저장한 파일 재생. 음악은 우리 앱에서, 영상은 폰의 플레이어로 연다
+  // 저장한 파일 재생
   const handlePlayFile = async (file) => {
-    if (!file.isVideo) {
+    try {
+      if (file.isVideo) {
+        if (!(await FileSystem.getInfoAsync(file.fileUri)).exists) return Alert.alert(t.error, t.fileNotFound);
+        await playVideo(file.fileUri, file.title);
+        return;
+      }
       const song = await findSavedSong(file.fileUri);
       if (song) await playSongs([song]);
       else Alert.alert(t.error, t.fileNotFound);
-      return;
-    }
-    noteUse('play');
-    try {
-      if (Platform.OS === 'android') {
-        let contentUri = null;
-        
-        // videoId가 있으면 외부 저장소에서 파일 찾기 시도
-        if (file.videoId && MediaStoreModule && typeof MediaStoreModule.getContentUriByVideoId === 'function') {
-          try {
-            contentUri = await MediaStoreModule.getContentUriByVideoId(file.videoId, file.isVideo);
-            console.log('[SearchScreen] ✅ Found file in external storage, using it for playback:', contentUri);
-          } catch (error) {
-            console.warn('[SearchScreen] ⚠️ Could not find file in external storage by videoId, falling back to internal file:', error.message);
-            // 외부 저장소에서 찾지 못하면 내부 저장소 파일 사용
-          }
-        }
-        
-        // 외부 저장소에서 찾지 못했으면 내부 저장소 파일 사용
-        if (!contentUri) {
-          // ✅ 공유하기/저장하기와 동일한 방식으로 파일 찾기 (여러 경로 시도)
-          let fileUri = file.fileUri;
-          const fileName = file.fileName;
-          const DOWNLOAD_DIR = `${FileSystem.documentDirectory}downloads/`;
-          
-          console.log('[SearchScreen] Playing file:', fileUri, fileName);
-          let fileInfo = await FileSystem.getInfoAsync(fileUri);
-          
-          if (!fileInfo.exists) {
-            // 1. URL 디코딩 시도
-            try {
-              const decodedUri = decodeURIComponent(fileUri);
-              if (decodedUri !== fileUri) {
-                console.log('[SearchScreen] Trying decoded URI:', decodedUri);
-                fileInfo = await FileSystem.getInfoAsync(decodedUri);
-                if (fileInfo.exists) {
-                  fileUri = decodedUri;
-                  console.log('[SearchScreen] ✅ File found with decoded URI');
-                }
-              }
-            } catch (e) {
-              console.warn('[SearchScreen] Could not decode URI:', e);
-            }
-            
-            // 2. file:// 프로토콜 제거 후 시도
-            if (!fileInfo.exists && fileUri.startsWith('file://')) {
-              const withoutProtocol = fileUri.replace('file://', '');
-              console.log('[SearchScreen] Trying URI without file:// protocol:', withoutProtocol);
-              fileInfo = await FileSystem.getInfoAsync(withoutProtocol);
-              if (fileInfo.exists) {
-                fileUri = withoutProtocol;
-                console.log('[SearchScreen] ✅ File found without file:// protocol');
-              }
-            }
-            
-            // 3. file:// 프로토콜 추가 후 시도
-            if (!fileInfo.exists && !fileUri.startsWith('file://')) {
-              const withProtocol = `file://${fileUri}`;
-              console.log('[SearchScreen] Trying URI with file:// protocol:', withProtocol);
-              fileInfo = await FileSystem.getInfoAsync(withProtocol);
-              if (fileInfo.exists) {
-                fileUri = withProtocol;
-                console.log('[SearchScreen] ✅ File found with file:// protocol');
-              }
-            }
-            
-            // 4. 파일명으로 경로 재구성 시도 (DOWNLOAD_DIR 사용)
-            if (!fileInfo.exists && fileName) {
-              const reconstructedUri = `${DOWNLOAD_DIR}${fileName}`;
-              if (reconstructedUri !== fileUri && !reconstructedUri.includes(fileUri) && !fileUri.includes(reconstructedUri)) {
-                console.log('[SearchScreen] Trying reconstructed URI from fileName:', reconstructedUri);
-                fileInfo = await FileSystem.getInfoAsync(reconstructedUri);
-                if (fileInfo.exists) {
-                  fileUri = reconstructedUri;
-                  console.log('[SearchScreen] ✅ File found with reconstructed URI');
-                }
-              }
-            }
-            
-            // 5. URI에서 파일명 추출하여 재구성 시도
-            if (!fileInfo.exists && fileUri.includes('/')) {
-              const uriParts = fileUri.split('/');
-              const uriFileName = uriParts[uriParts.length - 1];
-              if (uriFileName && uriFileName.includes('.') && uriFileName !== fileName) {
-                let decodedFileName = uriFileName;
-                try {
-                  decodedFileName = decodeURIComponent(uriFileName);
-                } catch (e) {
-                  // 디코딩 실패해도 원본 사용
-                }
-                
-                const altUri = `${DOWNLOAD_DIR}${decodedFileName}`;
-                if (altUri !== fileUri && altUri !== `${DOWNLOAD_DIR}${fileName}`) {
-                  console.log('[SearchScreen] Trying alternative URI from path:', altUri);
-                  fileInfo = await FileSystem.getInfoAsync(altUri);
-                  if (fileInfo.exists) {
-                    fileUri = altUri;
-                    console.log('[SearchScreen] ✅ File found with alternative URI from path');
-                  }
-                }
-              }
-            }
-            
-            // 6. file:// 프로토콜을 제거한 상태로 재구성 시도
-            if (!fileInfo.exists && fileName) {
-              let cleanUri = fileUri;
-              if (cleanUri.startsWith('file://')) {
-                cleanUri = cleanUri.replace('file://', '');
-              }
-              const cleanReconstructedUri = `${DOWNLOAD_DIR}${fileName}`;
-              
-              if (cleanReconstructedUri !== cleanUri) {
-                console.log('[SearchScreen] Trying clean reconstructed URI:', cleanReconstructedUri);
-                fileInfo = await FileSystem.getInfoAsync(cleanReconstructedUri);
-                if (fileInfo.exists) {
-                  fileUri = cleanReconstructedUri;
-                  console.log('[SearchScreen] ✅ File found with clean reconstructed URI');
-                }
-              }
-            }
-          }
-          
-          if (!fileInfo.exists) {
-            console.error('[SearchScreen] ❌ File does not exist after all attempts!');
-            Alert.alert(t.error, t.fileNotFound);
-            return;
-          }
-
-          // FileProvider를 사용하여 content:// URI 생성
-          if (MediaStoreModule && typeof MediaStoreModule.getContentUri === 'function') {
-            // file:// 프로토콜 제거 (네이티브 모듈은 절대 경로를 원함)
-            let normalizedFileUri = fileInfo.uri || fileUri;
-            if (normalizedFileUri.startsWith('file://')) {
-              normalizedFileUri = normalizedFileUri.replace('file://', '');
-            }
-            
-            contentUri = await MediaStoreModule.getContentUri(normalizedFileUri);
-          } else {
-            Alert.alert(t.error, t.playFileError);
-            return;
-          }
-        }
-
-        if (!contentUri) {
-          Alert.alert(t.error, t.playFileError);
-          return;
-        }
-
-        // MIME 타입 결정
-        let mimeType = file.isVideo ? 'video/*' : 'audio/*';
-        
-        // 파일 확장자에 따라 더 구체적인 MIME 타입 설정
-        const extension = file.fileName.split('.').pop()?.toLowerCase();
-        if (extension === 'mp4') {
-          mimeType = 'video/mp4';
-        } else if (extension === 'm4a') {
-          mimeType = 'audio/mp4';
-        } else if (extension === 'mp3') {
-          mimeType = 'audio/mpeg';
-        }
-        
-        // Intent를 사용하여 외부 플레이어로 파일 열기
-        await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-          data: contentUri,
-          type: mimeType,
-          flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
-        });
-      } else {
-        Alert.alert(t.notice, t.iosNotSupported);
-      }
     } catch (error) {
       console.error('[SearchScreen] Error playing file:', error);
-      console.error('[SearchScreen] Error details:', JSON.stringify(error, null, 2));
-      Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error.message || t.unknownError));
+      Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
     }
   };
 

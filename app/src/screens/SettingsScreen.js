@@ -9,6 +9,8 @@ import {
   useWindowDimensions,
     Alert,
   ActivityIndicator,
+  Linking,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +19,11 @@ import { C } from '../theme';
 import { Screen, AppHeader, PillButton } from '../components/ui';
 import { translations } from '../locales/translations';
 import AdBanner from '../components/AdBanner';
+import ToneSheet from '../components/ToneSheet';
 import { exportData, pickAndImport } from '../services/exportImportService';
 import { addWidget } from '../services/player';
+import { useSoundSettings } from '../services/soundSettings';
+import { toneKey, useTone } from '../services/tone';
 import { noteUse } from '../services/usage';
 
 // 설정 화면 전용 언어별 fallback (translations 로드 문제 시 사용)
@@ -98,6 +103,20 @@ export default function SettingsScreen({ navigation }) {
     );
   };
 
+  const tone = useTone().name;
+  const [showTone, setShowTone] = useState(false);
+  const [sound, changeSound] = useSoundSettings();
+  const switchSound = async (key, on) => {
+    try {
+      if (!(await changeSound(key, on))) {
+        Alert.alert(t.notice, t.nearbyDenied, [{ text: t.cancel, style: 'cancel' }, { text: t.settingsTitle, onPress: () => Linking.openSettings() }]);
+      }
+    } catch (error) {
+      console.error('[SettingsScreen] sound', error);
+      Alert.alert(t.error, t.unknownError);
+    }
+  };
+
   const placeWidget = async (find) => {
     const asked = await addWidget(find).catch(() => false);
     if (!asked) Alert.alert(t.notice, t.widgetByHand);
@@ -114,6 +133,34 @@ export default function SettingsScreen({ navigation }) {
             <Ionicons name="add" size={20} color={C.sub} />
           </TouchableOpacity>
         ))}
+        <Text style={styles.section}>{t.soundTitle}</Text>
+        <TouchableOpacity style={styles.menuRow} onPress={() => setShowTone(true)} activeOpacity={0.7} accessibilityRole="button">
+          <Ionicons name="options-outline" size={22} color={C.accent} />
+          <Text style={styles.menuLabel}>{t.tone}</Text>
+          <Text style={styles.menuValue}>{t[toneKey(tone)]}</Text>
+        </TouchableOpacity>
+        {sound ? (
+          <>
+            <Text style={styles.section}>{t.earphoneTitle}</Text>
+            <View style={styles.group}>
+              {['stopOnUnplug', 'playOnEarphone', 'playOnCar'].map((key, i) => (
+                <View key={key} style={[styles.switchRow, i > 0 && styles.switchLine]}>
+                  <View style={styles.switchText}>
+                    <Text style={styles.switchTitle}>{t[key]}</Text>
+                    <Text style={styles.switchHint}>{t[`${key}Hint`]}</Text>
+                  </View>
+                  <Switch
+                    value={sound[key]}
+                    onValueChange={(on) => switchSound(key, on)}
+                    trackColor={{ false: C.line, true: C.fill }}
+                    thumbColor="#fff"
+                    accessibilityLabel={t[key]}
+                  />
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
         <TouchableOpacity
           style={styles.menuRow}
           onPress={handleExport}
@@ -152,6 +199,8 @@ export default function SettingsScreen({ navigation }) {
       >
         <AdBanner style={{ marginTop: 8, paddingHorizontal: 0 }} />
       </View>
+
+      <ToneSheet visible={showTone} onClose={() => setShowTone(false)} onOwn={() => navigation.navigate('Tone')} t={t} />
 
       {/* 개인정보처리방침 Modal */}
       <Modal
@@ -206,6 +255,14 @@ export default function SettingsScreen({ navigation }) {
 const styles = StyleSheet.create({
   content: { flex: 1, paddingTop: 8 },
   menuRow: { flexDirection: 'row', alignItems: 'center', minHeight: 60, marginHorizontal: 20, marginBottom: 10, paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  section: { marginTop: 8, marginBottom: 10, marginHorizontal: 24, fontSize: 14, color: C.sub },
+  menuValue: { fontSize: 15, fontWeight: '600', color: C.accent },
+  group: { marginHorizontal: 20, marginBottom: 20, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  switchLine: { borderTopWidth: 1, borderTopColor: C.line },
+  switchText: { flex: 1 },
+  switchTitle: { fontSize: 16, color: C.text },
+  switchHint: { marginTop: 3, fontSize: 13, color: C.sub },
   menuLabel: { flex: 1, marginLeft: 12, fontSize: 16, color: C.text },
   bottomNativeAdWrap: { alignSelf: 'stretch', paddingHorizontal: 20 },
   // 개인정보처리방침 창

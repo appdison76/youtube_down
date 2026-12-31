@@ -63,6 +63,12 @@ export const playSongs = (songs, { index, shuffle } = {}) => {
   return Player.play(songs.map(toTrack), index ?? (shuffle ? null : 0), shuffle ?? null);
 };
 
+/** 저장한 영상을 앱 안에서 튼다. 듣던 노래는 멈춘다 */
+export const playVideo = (uri, title) => {
+  noteUse('play');
+  return Player.openVideo(uri, title || '');
+};
+
 export const togglePlay = () => Player.toggle();
 export const pausePlayer = () => { Player.pause().catch(() => {}); };
 export const nextSong = () => Player.next();

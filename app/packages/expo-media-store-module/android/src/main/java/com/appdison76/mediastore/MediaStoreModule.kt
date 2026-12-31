@@ -123,6 +123,8 @@ class MediaStoreModule : Module() {
             "mp3" -> "audio/mpeg"
             "aac" -> "audio/aac"
             "wav" -> "audio/wav"
+            "ogg", "oga", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
             else -> "audio/mpeg"
           }
         }
@@ -225,7 +227,35 @@ class MediaStoreModule : Module() {
       songs
     }
 
-    // 폰에 있는 음악을 지운다. 우리 앱이 넣지 않은 파일은 안드로이드가 한 번 더 묻는다. 돌려주는 값: 묻는 창을 띄웠는지
+    // 폰에 있는 영상. 안드로이드 14부터는 허용한 영상만 나올 수도 있다
+    AsyncFunction("getPhoneVideos") {
+      val context = appContext.reactContext ?: throw IllegalStateException("React context is null")
+      val video = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+      val hasFolder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+      val columns = arrayOf(
+        MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE,
+        MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.MIME_TYPE,
+        if (hasFolder) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA,
+      )
+      val videos = mutableListOf<Map<String, Any?>>()
+      context.contentResolver.query(video, columns, null, null, null)?.use { c ->
+        while (c.moveToNext()) {
+          val path = c.getString(6) ?: ""
+          videos += mapOf(
+            "uri" to Uri.withAppendedPath(video, c.getLong(0).toString()).toString(),
+            "fileName" to (c.getString(1) ?: ""),
+            "duration" to c.getLong(2).toDouble(),
+            "size" to c.getLong(3).toDouble(),
+            "addedAt" to c.getLong(4) * 1000.0,
+            "mime" to (c.getString(5) ?: "video/*"),
+            "folder" to if (hasFolder) path else path.substringBeforeLast('/', "") + "/",
+          )
+        }
+      }
+      videos
+    }
+
+    // 폰에 있는 음악과 영상을 지운다. 우리 앱이 넣지 않은 파일은 안드로이드가 한 번 더 묻는다. 돌려주는 값: 묻는 창을 띄웠는지
     AsyncFunction("deletePhoneMusic") { uris: List<String> ->
       val context = appContext.reactContext ?: throw IllegalStateException("React context is null")
       val others = uris.map(Uri::parse).filter {
