@@ -76,7 +76,7 @@ export default function SongMenu({ song, onClose, onLeave }) {
     !song.isVideo && { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(song, currentLanguage)) },
     !song.isVideo && isForeignSong(song, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(song, currentLanguage, true)) },
     (!song.isVideo || song.videoId) && { icon: 'share-social-outline', label: t.shareSongMenu, onPress: run(() => shareSong(song, t)) },
-    file && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => shareDownloadedFile(file.fileUri, file.fileName, file.isVideo, file.videoId)) },
+    file && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => shareDownloadedFile(file.fileUri, song.title, file.isVideo, file.videoId)) },
     !file && song.isVideo && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => sharePhoneFile(song.uri, song.mime, song.fileName)) },
     file && !file.isVideo && hasSamsungMusic && { icon: 'musical-notes-outline', label: t.samsungMusic, onPress: run(() => openInSamsungMusic(file).then(refreshLibrary)) },
     file && {

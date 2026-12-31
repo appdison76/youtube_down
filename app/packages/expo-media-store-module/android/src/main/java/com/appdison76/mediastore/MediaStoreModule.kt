@@ -26,7 +26,7 @@ class MediaStoreModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MediaStoreModule")
 
-    AsyncFunction("getContentUri") { fileUri: String, promise: Promise ->
+    AsyncFunction("getContentUri") { fileUri: String, name: String?, promise: Promise ->
       try {
         val context = appContext.reactContext ?: return@AsyncFunction promise.reject("CONTEXT_ERROR", "React context is null", null)
         
@@ -58,7 +58,8 @@ class MediaStoreModule : Module() {
         val contentUri = FileProvider.getUriForFile(
           context,
           "${context.packageName}.SharingFileProvider",
-          file
+          file,
+          name ?: file.name // 받는 앱에 보이는 파일 이름
         )
         
         Log.d("MediaStoreModule", "✅ Content URI created: $contentUri")

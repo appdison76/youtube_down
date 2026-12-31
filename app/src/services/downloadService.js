@@ -335,35 +335,32 @@ export const sharePhoneFile = (uri, mime, fileName) => {
   return MediaStoreModule.shareContentUri(uri, mime, fileName);
 };
 
-// 파일 공유
-export const shareDownloadedFile = async (fileUri, fileName, isVideo, videoId = null) => {
+// 파일 공유. 받는 사람에게는 앱 안의 파일 이름(영상 번호) 대신 노래 제목이 보인다
+export const shareDownloadedFile = async (fileUri, title, isVideo, videoId = null) => {
   noteUse('share');
+  const ext = (fileUri || '').split('?')[0].match(/\.(\w{2,4})$/)?.[1] || (isVideo ? 'mp4' : 'm4a');
+  const fileName = `${(title || '').replace(/[<>:"/\\|?*\s]+/g, ' ').trim().slice(0, 80).trim() || (isVideo ? 'video' : 'music')}.${ext}`;
   try {
-    // videoId가 있으면 외부 저장소에서 파일 찾기 시도
-    if (videoId && Platform.OS === 'android' && MediaStoreModule && typeof MediaStoreModule.getContentUriByVideoId === 'function') {
-      try {
-        const externalContentUri = await MediaStoreModule.getContentUriByVideoId(videoId, isVideo);
-        console.log('[downloadService] ✅ Found file in external storage, using it for sharing:', externalContentUri);
-        
-        // 외부 저장소 파일을 사용하여 공유
-        const mimeType = isVideo ? 'video/mp4' : 'audio/mp4';
-        await MediaStoreModule.shareContentUri(externalContentUri, mimeType, fileName);
-        return;
-      } catch (error) {
-        console.warn('[downloadService] ⚠️ Could not find file in external storage by videoId, falling back to internal file:', error.message);
-        // 외부 저장소에서 찾지 못하면 내부 저장소 파일 사용
-      }
-    }
-    
-    // 내부 저장소 파일을 content:// URI로 변환하여 공유
+    // 앱 안에 있는 파일을 보낸다
     if (Platform.OS === 'android' && MediaStoreModule && typeof MediaStoreModule.getContentUri === 'function') {
       try {
-        const contentUri = await MediaStoreModule.getContentUri(fileUri);
+        const contentUri = await MediaStoreModule.getContentUri(fileUri, fileName);
         const mimeType = isVideo ? 'video/mp4' : audioType(fileUri);
         await MediaStoreModule.shareContentUri(contentUri, mimeType, fileName);
         return;
       } catch (error) {
-        console.warn('[downloadService] Failed to convert to content:// URI, falling back to ExpoSharing:', error.message);
+        console.warn('[downloadService] 앱 안의 파일을 보내지 못함:', error.message);
+      }
+    }
+
+    // 앱 안에 없으면 폰에 저장해 둔 것을 보낸다
+    if (videoId && Platform.OS === 'android' && MediaStoreModule && typeof MediaStoreModule.getContentUriByVideoId === 'function') {
+      try {
+        const externalContentUri = await MediaStoreModule.getContentUriByVideoId(videoId, isVideo);
+        await MediaStoreModule.shareContentUri(externalContentUri, isVideo ? 'video/mp4' : 'audio/mp4', fileName);
+        return;
+      } catch (error) {
+        console.warn('[downloadService] 폰에서도 찾지 못함:', error.message);
       }
     }
     

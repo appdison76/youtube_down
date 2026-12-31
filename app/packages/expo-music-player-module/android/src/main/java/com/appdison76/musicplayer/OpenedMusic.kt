@@ -23,7 +23,8 @@ object OpenedMusic {
 
   fun isOpen(intent: Intent) = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && when (intent.action) {
     Intent.ACTION_VIEW -> intent.scheme in listOf("content", "file")
-    Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> isAudio(intent.type)
+    // 카톡은 음악을 공유할 때 형을 「application/*」로 적어 보낸다. 음악인지는 파일을 열어 보고 안다
+    Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> isAudio(intent.type) || (intent.type in listOf("application/*", "*/*") && intent.hasExtra(Intent.EXTRA_STREAM))
     else -> false
   }
 

@@ -83,7 +83,7 @@ export default function SearchScreen({ navigation, route }) {
       ms: 10000,
       actions: [
         { title: t.saveToPhone, onPress: () => handleResaveFile(file) },
-        { title: t.shareButton, onPress: () => shareDownloadedFile(fileUri, fileName, isVideo, item.id) },
+        { title: t.shareButton, onPress: () => shareDownloadedFile(fileUri, item.title, isVideo, item.id) },
         { title: isVideo ? t.watchNow : t.listenNow, primary: true, onPress: () => handlePlayFile(file) },
       ],
     });
@@ -720,7 +720,7 @@ export default function SearchScreen({ navigation, route }) {
           { text: t.cancel, style: 'cancel' },
           {
             text: t.shareButton,
-            onPress: () => shareDownloadedFile(fileUri, `${sanitizeFileName(item.title)}.mp4`, true)
+            onPress: () => shareDownloadedFile(fileUri, item.title, true)
           }
         ]
       );
@@ -869,7 +869,7 @@ export default function SearchScreen({ navigation, route }) {
           { text: t.cancel, style: 'cancel' },
           {
             text: t.shareButton,
-            onPress: () => shareDownloadedFile(fileUri, `${sanitizeFileName(item.title)}.mp4`, true)
+            onPress: () => shareDownloadedFile(fileUri, item.title, false)
           }
         ]
       );
@@ -1043,7 +1043,7 @@ export default function SearchScreen({ navigation, route }) {
           t={t}
           audioFile={item.isVideo ? null : item}
           onPlay={() => handlePlayFile(item)}
-          onShare={() => shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId)}
+          onShare={() => shareDownloadedFile(item.fileUri, item.title, item.isVideo, item.videoId)}
           onResave={() => handleResaveFile(item)}
         />
       </TouchableOpacity>
@@ -1144,7 +1144,7 @@ export default function SearchScreen({ navigation, route }) {
           t={t}
           audioFile={isVideo ? null : file}
           onPlay={() => handlePlayFile(file)}
-          onShare={() => shareDownloadedFile(file.fileUri, file.fileName, isVideo, file.videoId)}
+          onShare={() => shareDownloadedFile(file.fileUri, file.title || item.title, isVideo, file.videoId)}
           onResave={() => handleResaveFile(file)}
           onDelete={() => askDelete(file, isVideo)}
         />
