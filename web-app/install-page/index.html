@@ -268,5 +268,23 @@
             if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { document.getElementById('bar').classList.toggle('on', !e[0].isIntersecting && e[0].boundingClientRect.top < 0); }).observe(document.getElementById('download'));
         })();
     </script>
+    <script>
+        // 폰이 기억해 둔 예전 페이지가 뜨면 옛 버전을 다시 받게 된다. 버전을 물어보고 옛 페이지면 새 주소로 다시 연다
+        (() => {
+            const mine = (document.getElementById('downloadBtnPro').href.match(/download\/([\d.]+)\//) || [])[1];
+            const check = async () => {
+                try {
+                    const { version } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+                    const url = new URL(location.href);
+                    if (!mine || !version || version === mine || url.searchParams.get('v') === version) return;
+                    url.searchParams.set('v', version);
+                    location.replace(url);
+                } catch (e) {}
+            };
+            check();
+            addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+        })();
+    </script>
 </body>
 </html>
