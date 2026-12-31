@@ -1,8 +1,8 @@
 {
-  "version": "1.4.10",
+  "version": "1.4.11",
   "minVersion": "1.4.10",
   "forceUpdate": true,
   "message": "새로운 버전이 있습니다. 업데이트가 필요합니다.",
-  "updateUrl": "https://melodysnap-app.mediacommercelab.com/web-app/install-page/?v=1.4.10",
-  "build": 14
+  "updateUrl": "https://melodysnap-app.mediacommercelab.com/web-app/install-page/?v=1.4.11",
+  "build": 15
 }
