@@ -449,7 +449,7 @@ export const saveFileToDevice = async (fileUri, fileName, isVideo, videoId = nul
       finalUri = `file://${finalUri}`;
     }
     
-    await MediaStoreModule.saveToMediaStore(finalUri, fileName, isVideo, videoId);
+    return await MediaStoreModule.saveToMediaStore(finalUri, fileName, isVideo, videoId);
     } catch (error) {
     console.error('[downloadService] Error saving file to device:', error);
     throw error;

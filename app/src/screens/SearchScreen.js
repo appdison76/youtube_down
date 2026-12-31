@@ -1200,6 +1200,7 @@ export default function SearchScreen({ navigation, route }) {
         </View>
         <FileActions
           t={t}
+          audioFile={item.isVideo ? null : item}
           onPlay={() => handlePlayFile(item)}
           onShare={() => shareDownloadedFile(item.fileUri, item.fileName, item.isVideo, item.videoId)}
           onResave={() => handleResaveFile(item)}
@@ -1300,6 +1301,7 @@ export default function SearchScreen({ navigation, route }) {
         </View>
         <FileActions
           t={t}
+          audioFile={isVideo ? null : file}
           onPlay={() => handlePlayFile(file)}
           onShare={() => shareDownloadedFile(file.fileUri, file.fileName, isVideo, file.videoId)}
           onResave={() => handleResaveFile(file)}

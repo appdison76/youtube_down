@@ -1,5 +1,6 @@
 package com.appdison76.mediastore
 
+import android.app.SearchManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.ClipData
@@ -17,6 +18,12 @@ import java.io.OutputStream
 import java.net.URLDecoder
 
 class MediaStoreModule : Module() {
+  private fun startOutside(intent: Intent) {
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val from = appContext.currentActivity ?: appContext.reactContext ?: throw IllegalStateException("React context is null")
+    from.startActivity(intent)
+  }
+
   override fun definition() = ModuleDefinition {
     Name("MediaStoreModule")
 
@@ -316,6 +323,28 @@ class MediaStoreModule : Module() {
         Log.e("MediaStoreModule", "Error sharing content URI", e)
         promise.reject("SHARE_ERROR", "Failed to share file: ${e.message}", e)
       }
+    }
+
+    // 정한 앱으로만 연다. 그 앱이 없거나 못 열면 오류를 돌려준다
+    AsyncFunction("openInApp") { packageName: String, action: String, data: String, mimeType: String? ->
+      val uri = Uri.parse(data)
+      val intent = Intent(action).setPackage(packageName)
+      if (mimeType != null) intent.setDataAndType(uri, mimeType) else intent.setData(uri)
+      if (uri.scheme == "content") {
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri("media", uri)
+      }
+      startOutside(intent)
+    }
+
+    // 음악 앱에 노래 이름을 넘겨 찾게 한다(안드로이드 공용 방식)
+    AsyncFunction("searchInApp") { packageName: String, title: String, artist: String ->
+      val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(packageName)
+        .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Media.ENTRY_CONTENT_TYPE)
+        .putExtra(MediaStore.EXTRA_MEDIA_TITLE, title)
+        .putExtra(MediaStore.EXTRA_MEDIA_ARTIST, artist)
+        .putExtra(SearchManager.QUERY, "$title $artist".trim())
+      startOutside(intent)
     }
 
     AsyncFunction("openContentUri") { contentUri: String, mimeType: String, promise: Promise ->

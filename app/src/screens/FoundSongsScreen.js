@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, Image, SectionList, TouchableOpacity, Alert, Linking, StyleSheet } from 'react-native';
+import { View, Text, Image, SectionList, TouchableOpacity, Alert, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../theme';
@@ -10,6 +10,7 @@ import { translations } from '../locales/translations';
 import { searchVideos } from '../services/downloadService';
 import { getFoundSongs, setFoundSongVideo, deleteFoundSong, clearFoundSongs, getFavorites, removeFavorite } from '../services/database';
 import { noteUse } from '../services/usage';
+import { listenTo, needsVideo } from '../services/listenApps';
 
 const LOCALES = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
 const videoUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -75,10 +76,9 @@ export default function FoundSongsScreen({ navigation }) {
   useEffect(() => noteUse('list'), []);
 
   const play = async (song) => {
-    noteUse('listen');
     try {
-      const ready = await withVideo(song);
-      if (ready) await Linking.openURL(videoUrl(ready.video_id));
+      const ready = (await needsVideo()) ? await withVideo(song) : song;
+      if (ready) await listenTo({ title: ready.title, artist: ready.artist, videoId: ready.video_id });
     } catch (error) {
       console.error('[FoundSongs] play', error);
       Alert.alert(t.error, t.cannotOpenVideo);
