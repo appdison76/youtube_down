@@ -22,6 +22,10 @@ export default function SongGroupScreen({ navigation, route }) {
     if (kind === 'auto') return autoList(id, songs);
     return songs.filter((s) => s[kind === 'albums' ? 'album' : 'artist'].toLowerCase() === id);
   }, [songs, videos, kind, id]);
+  const clips = mine.filter((s) => s.isVideo).length;
+  const count = !clips ? t.songCount.replace('{n}', mine.length)
+    : clips === mine.length ? t.videoCount.replace('{n}', clips)
+      : t.mixCount.replace('{s}', mine.length - clips).replace('{v}', clips);
   const title = (kind === 'auto' && t[id]) || name || t.noArtist;
 
   const pick = usePick(mine);
@@ -46,8 +50,9 @@ export default function SongGroupScreen({ navigation, route }) {
           <View style={styles.header}>
             <Artwork uri={mine[0].art} zoom={mine[0].artZoom} size={150} radius={kind === 'artists' ? 75 : 20} />
             <Text style={styles.name} numberOfLines={2}>{title}</Text>
-            <Text style={styles.count}>{t.songCount.replace('{n}', mine.length)}</Text>
+            <Text style={styles.count}>{count}</Text>
             <PlayButtons songs={mine} t={t} style={styles.buttons} />
+            {clips && clips < mine.length ? <Text style={styles.mix}>{t.mixHint}</Text> : null}
           </View>
         ) : null}
       />
@@ -61,6 +66,7 @@ const styles = StyleSheet.create({
   count: { marginTop: 4, marginBottom: 16, fontSize: 13, color: C.sub },
   auto: { gap: 14, paddingBottom: 10 },
   hint: { paddingHorizontal: 20, fontSize: 14, color: C.sub },
+  mix: { marginTop: 10, paddingHorizontal: 20, textAlign: 'center', fontSize: 13, color: C.sub },
   buttons: { alignSelf: 'stretch' },
   empty: { marginTop: 80, paddingHorizontal: 40, textAlign: 'center', fontSize: 15, lineHeight: 22, color: C.sub },
 });

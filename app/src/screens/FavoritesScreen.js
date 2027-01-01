@@ -29,10 +29,13 @@ import { deleteThumbnailCacheIfUnused } from '../services/downloadService';
 import AdBanner from '../components/AdBanner';
 import PinManagerModal from '../components/PinManagerModal';
 import PinSelectorModal from '../components/PinSelectorModal';
+import BottomSheet from '../components/BottomSheet';
 import GroupSheet from '../components/GroupSheet';
 import PickHeader, { PickBar } from '../components/PickHeader';
 import { showSaveToast } from '../components/SaveToast';
 import { usePick } from '../services/pick';
+import { shareSong } from '../services/shareSong';
+import { songName } from '../services/songName';
 import { useLanguage } from '../contexts/LanguageContext';
 import { C } from '../theme';
 import { Screen, AppHeader, IconButton } from '../components/ui';
@@ -55,6 +58,7 @@ export default function FavoritesScreen({ navigation }) {
   const [selectedPinIds, setSelectedPinIds] = useState([]); // 선택된 핀 ID 목록
 
   const pick = usePick(filteredFavorites, 'video_id');
+  const [menu, setMenu] = useState(null); // ⋮ 를 누른 찜
   const [groupAdding, setGroupAdding] = useState(false); // 고른 찜을 넣을 그룹을 묻는 중
 
   // 즐겨찾기 목록 로드
@@ -217,6 +221,23 @@ export default function FavoritesScreen({ navigation }) {
     }
     await Promise.all([loadFavorites(), loadPins()]);
   };
+
+  const shareFavorite = async ({ title, author, video_id: videoId }) => {
+    try {
+      await shareSong({ ...songName(title, author), videoId }, t);
+    } catch (error) {
+      console.error('[FavoritesScreen] Error sharing:', error);
+      Alert.alert(t.error, t.unknownError);
+    }
+  };
+
+  /** ⋮ 메뉴의 한 줄. 누르면 메뉴를 닫고 한다 */
+  const menuItem = (icon, label, work, color = C.text) => (
+    <TouchableOpacity style={styles.menuItem} onPress={() => { const item = menu; setMenu(null); work(item); }} accessibilityRole="button">
+      <Ionicons name={icon} size={22} color={color} />
+      <Text style={[styles.menuText, { color }]}>{label}</Text>
+    </TouchableOpacity>
+  );
 
   const askRemovePicked = () => {
     const { items } = pick;
@@ -462,9 +483,7 @@ export default function FavoritesScreen({ navigation }) {
       return <AdBanner style={{ marginVertical: 10 }} />;
     }
     
-    const hasPin = !!(item.pin_ids && item.pin_ids.length > 0);
-
-    return (
+return (
       <TouchableOpacity
         style={[styles.row, pick.has(item) && styles.picked]}
         onPress={() => (pick.on ? pick.toggle(item) : handleOpenVideo(item))}
@@ -495,19 +514,7 @@ export default function FavoritesScreen({ navigation }) {
         </View>
         {pick.on ? null : (<>
         <IconButton icon="play" size={20} color={C.accent} style={styles.rowButton} label={t.play} onPress={() => openVideo(item)} />
-        <IconButton
-          icon={hasPin ? 'bookmark' : 'bookmark-outline'}
-          size={19}
-          color={hasPin ? C.accent : C.sub}
-          style={styles.rowButton}
-          label={t.bookmarkGroupSelect}
-          onPress={() => {
-            setSelectedItemForPin(item);
-            setSelectedPinIds(item.pin_ids || []);
-            setShowPinSelector(true);
-          }}
-        />
-        <IconButton icon="close" size={19} color={C.sub} style={styles.rowButton} label={t.delete} onPress={() => handleRemoveFavorite(item)} />
+        <IconButton icon="ellipsis-vertical" size={19} color={C.sub} style={styles.rowButton} label={`${item.title} ${t.more}`} onPress={() => setMenu(item)} />
         </>)}
       </TouchableOpacity>
     );
@@ -685,6 +692,17 @@ export default function FavoritesScreen({ navigation }) {
           ]}
         />
       ) : null}
+      <BottomSheet visible={!!menu} onClose={() => setMenu(null)} closeLabel={t.close}>
+        <Text style={styles.menuTitle} numberOfLines={2}>{menu?.title}</Text>
+        {menuItem('share-social-outline', t.shareSongMenu, shareFavorite)}
+        {menuItem('bookmark-outline', t.addToGroup, (item) => {
+          setSelectedItemForPin(item);
+          setSelectedPinIds(item.pin_ids || []);
+          setShowPinSelector(true);
+        })}
+        {menuItem('checkmark-circle-outline', t.pickMany, pick.start)}
+        {menuItem('close-circle-outline', t.unfavorite, handleRemoveFavorite, C.danger)}
+      </BottomSheet>
       <GroupSheet
         visible={groupAdding}
         title={t.groupAsk}
@@ -747,6 +765,9 @@ const styles = StyleSheet.create({
   listContent: { paddingBottom: 20 },
   listContentEmpty: { flexGrow: 1 },
   rowButton: { width: 40 },
+  menuTitle: { paddingHorizontal: 22, paddingBottom: 10, fontSize: 17, lineHeight: 23, fontWeight: '700', color: C.text },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 50, paddingHorizontal: 22 },
+  menuText: { fontSize: 16 },
   pinBadges: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, marginTop: 3 },
   pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   pinBadgeText: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: C.accent },

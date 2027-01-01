@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, TouchableOpacity, ActivityIndicator, Alert, AppState, Keyboard, Linking, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, TextInput, FlatList, ScrollView, TouchableOpacity, ActivityIndicator, AppState, Keyboard, Linking, StyleSheet, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Artwork from '../components/Artwork';
@@ -13,7 +13,6 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { usePick } from '../services/pick';
 import { translations } from '../locales/translations';
 import { askPhoneMusic, askPhoneVideos, refreshLibrary, songsIn, useLibrary } from '../services/musicLibrary';
-import { playVideo } from '../services/player';
 
 const SORTS = {
   newest: (a, b) => b.addedAt - a.addedAt,
@@ -92,15 +91,6 @@ export default function DownloadsScreen({ navigation }) {
     }
   };
 
-  const openVideo = useCallback(async (video) => {
-    try {
-      await playVideo(video, shown);
-    } catch (error) {
-      console.error('[MyMusic] video', error);
-      Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
-    }
-  }, [t, shown]);
-
   const openGroup = (group) => navigation.navigate('SongGroup', { kind: tab, id: group.id, name: group.name });
 
   const phoneCard = ready && (isVideos ? videoPermission !== 'all' : permission === false) ? (
@@ -153,12 +143,11 @@ export default function DownloadsScreen({ navigation }) {
           ads
           showSource={hasPhone}
           pick={pick}
-          onOpen={isVideos ? openVideo : undefined}
           empty={phoneCard && !words ? null : nothing(isVideos ? t.noVideos : t.noSongs)}
           header={(
             <>
               {words ? null : phoneCard}
-              {tab === 'tabSongs' ? <PlayButtons songs={shown} t={t} /> : null}
+              <PlayButtons songs={shown} t={t} />
               {shown.length || source !== 'all' ? (
                 <TouchableOpacity style={styles.sort} onPress={() => setChoosing(true)} accessibilityRole="button">
                   <Text style={styles.count}>{(isVideos ? t.videoCount : t.songCount).replace('{n}', shown.length)}</Text>

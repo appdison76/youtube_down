@@ -48,7 +48,8 @@ export default function ImportPlaylistsScreen({ navigation }) {
 
   const lists = useMemo(() => [...files, ...(phone || []).filter((p) => !files.some((f) => f.name === p.name))], [files, phone]);
   const isOn = (list) => changed[list.id] ?? !list.have;
-  const chosen = lists.filter(isOn);
+  const usable = lists.filter((list) => list.songs.length);
+  const chosen = usable.filter(isOn);
 
   const allow = async () => {
     try {
@@ -125,8 +126,8 @@ export default function ImportPlaylistsScreen({ navigation }) {
   } else {
     body = (
       <>
-        {lists.length ? <Text style={styles.label}>{t.importFound.replace('{n}', lists.length)}</Text> : null}
-        {lists.map((list) => {
+        {usable.length ? <Text style={styles.label}>{t.importFound.replace('{n}', usable.length)}</Text> : null}
+        {usable.map((list) => {
           const on = isOn(list);
           const count = list.songs.length < list.total ? t.importPart.replace('{all}', list.total).replace('{n}', list.songs.length) : t.songCount.replace('{n}', list.songs.length);
           return (
@@ -140,20 +141,42 @@ export default function ImportPlaylistsScreen({ navigation }) {
             </TouchableOpacity>
           );
         })}
-        {lists.some((l) => l.songs.length < l.total) ? <Text style={styles.label}>{t.importMissing}</Text> : null}
+        {lists.filter((list) => !list.songs.length).map((list) => (
+          <View key={list.id} style={styles.row}>
+            <Ionicons name="alert-circle-outline" size={25} color={C.sub} />
+            <View style={styles.text}>
+              <Text style={[styles.name, styles.off]} numberOfLines={1}>{list.name}</Text>
+              <Text style={styles.count}>{list.total ? t.importNoFiles : t.importEmpty}</Text>
+            </View>
+          </View>
+        ))}
+        {usable.some((l) => l.songs.length < l.total) ? <Text style={styles.label}>{t.importMissing}</Text> : null}
 
         {hasSamsungMusic ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{t.importSamsungTitle}</Text>
-            {step(1, t.importDo1)}
+            <Text style={[styles.hint, styles.why]}>{t.importWhy}</Text>
+            {step(1, t.importDo0)}
+            <View style={styles.inStep}>
+              <PillButton small primary={!usable.length && !exported} icon="open-outline" title={t.openSamsungMusic} onPress={openSamsung} />
+              <Text style={styles.hint}>{t.importPath}</Text>
+            </View>
+            {step(2, t.importDo1)}
             <TapGuide above={2} tap={t.importStep1} />
-            {step(2, t.importDo2)}
+            {step(3, t.importDo2)}
             <TapGuide pills={t.importStep2.split(' → ')} />
-            {step(3, t.importDo3)}
+            <View style={styles.inStep}>
+              <Text style={styles.hint}>{t.importFolder}</Text>
+              <Text style={styles.folder}>Download › SamsungMusic › Playlists</Text>
+            </View>
+            {step(4, t.importDo3)}
             <TapGuide above={1} tap={t.importStep3} below={1} />
-            <PillButton small primary={!lists.length && !exported} icon="open-outline" title={t.openSamsungMusic} style={styles.button} onPress={openSamsung} />
-            <Text style={[styles.hint, styles.after]}>{t.importBack}</Text>
-            <PillButton small primary={!lists.length && exported} icon="folder-open-outline" title={t.importLoad} style={styles.button} onPress={loadFolder} />
+            {step(5, t.importDo4)}
+            <View style={styles.inStep}>
+              <Text style={styles.hint}>{t.importBack}</Text>
+              <PillButton small primary={!usable.length && exported} icon="folder-open-outline" title={t.importLoad} style={styles.button} onPress={loadFolder} />
+              <Text style={[styles.hint, styles.after]}>{t.importAgain}</Text>
+            </View>
           </View>
         ) : null}
         <View style={styles.card}>
@@ -175,7 +198,7 @@ export default function ImportPlaylistsScreen({ navigation }) {
     <Screen>
       <AppHeader title={t.importScreen} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.body}>{body}</ScrollView>
-      {lists.length && library.permission ? (
+      {usable.length && library.permission ? (
         <View style={[styles.bottom, { paddingBottom: 12 + (track ? 0 : insets.bottom) }]}>
           <PillButton primary title={t.importMany.replace('{n}', chosen.length)} disabled={saving || !chosen.length} onPress={save} />
         </View>
@@ -201,6 +224,10 @@ const styles = StyleSheet.create({
   hint: { marginTop: 4, fontSize: 14, lineHeight: 20, color: C.sub },
   app: { marginTop: 14, fontSize: 15, fontWeight: '700', color: C.text },
   button: { marginTop: 14 },
-  after: { marginTop: 18 },
+  why: { marginTop: 0, marginBottom: 12 },
+  inStep: { marginLeft: 34, marginBottom: 14 },
+  folder: { marginTop: 6, fontSize: 14, fontWeight: '700', color: C.text },
+  off: { color: C.sub },
+  after: { marginTop: 14 },
   bottom: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bar },
 });

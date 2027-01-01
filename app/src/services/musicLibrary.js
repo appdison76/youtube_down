@@ -131,14 +131,24 @@ const loadPhone = async (knownNames, appSongs) => {
 const loadPhoneVideos = async (knownNames, appVideos) => {
   const byId = new Map(appVideos.filter((v) => v.videoId).map((v) => [v.videoId, v]));
   const bySize = new Map(appVideos.filter((v) => v.size).map((v) => [v.size, v]));
-  return (await MediaStoreModule.getPhoneVideos()).flatMap((m) => {
+  const found = await MediaStoreModule.getPhoneVideos();
+  const titleOf = (m) => plainFileName(m.fileName.replace(/\.[^.]+$/, ''));
+  // 이름에 영상 번호가 없는 파일도, 제목과 길이가 같은 파일에 번호가 있으면 같은 영상으로 보고 링크를 쓴다
+  const linked = new Map();
+  found.forEach((m) => {
+    const videoId = videoIdOf(m.fileName);
+    const title = titleOf(m).toLowerCase();
+    if (videoId && title) linked.set(title, [...(linked.get(title) || []), { videoId, duration: m.duration }]);
+  });
+  const linkOf = (m) => linked.get(titleOf(m).toLowerCase())?.find((v) => m.duration > 0 && Math.abs(v.duration - m.duration) < 2000)?.videoId || null;
+  return found.flatMap((m) => {
     const videoId = videoIdOf(m.fileName);
     const same = byId.get(videoId) || bySize.get(m.size);
     if (same) {
       same.copies.push(m.uri);
       return [];
     }
-    const name = knownNames.get(videoId) || knownNames.get(m.uri) || { title: plainFileName(m.fileName.replace(/\.[^.]+$/, '')) || m.fileName, artist: '' };
+    const name = knownNames.get(videoId) || knownNames.get(m.uri) || { title: titleOf(m) || m.fileName, artist: '' };
     return [{
       id: m.uri,
       uri: m.uri,
@@ -148,7 +158,7 @@ const loadPhoneVideos = async (knownNames, appVideos) => {
       artZoom: 1,
       source: 'phone',
       isVideo: true,
-      videoId,
+      videoId: videoId || linkOf(m),
       addedAt: m.addedAt,
       size: m.size,
       duration: m.duration,

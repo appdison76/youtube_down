@@ -13,7 +13,7 @@ import { translations } from '../locales/translations';
 import { saveFileToDevice, shareDownloadedFile, sharePhoneFile } from '../services/downloadService';
 import { isForeignSong, openLyrics } from '../services/lyrics';
 import { deleteSong, refreshLibrary } from '../services/musicLibrary';
-import { addToQueue } from '../services/player';
+import { addToQueue, playSongs, playVideo } from '../services/player';
 import { openInSamsungMusic, useSamsungMusic } from '../services/samsungMusic';
 import { shareSong } from '../services/shareSong';
 
@@ -69,13 +69,15 @@ export default function SongMenu({ song, onClose, onLeave, onPick }) {
   });
 
   const items = song ? [
+    song.isVideo && { icon: 'videocam-outline', label: t.watchPicked, onPress: run(() => playVideo(song)) },
+    song.isVideo && { icon: 'headset-outline', label: t.soundOnly, onPress: run(() => playSongs([song])) },
     !song.isVideo && { icon: 'play-skip-forward-outline', label: t.playNext, onPress: enqueue(true) },
     !song.isVideo && { icon: 'list-outline', label: t.playLast, onPress: enqueue(false) },
     { icon: 'add-circle-outline', label: t.addToPlaylist, onPress: () => { onClose(); setPicking(song); } },
     onPick && { icon: 'checkmark-circle-outline', label: t.pickMany, onPress: () => { onClose(); onPick(); } },
     !song.isVideo && { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(song, currentLanguage)) },
     !song.isVideo && isForeignSong(song, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(song, currentLanguage, true)) },
-    (!song.isVideo || song.videoId) && { icon: 'share-social-outline', label: t.shareSongMenu, onPress: run(() => shareSong(song, t)) },
+    (!song.isVideo || song.videoId) && { icon: 'share-social-outline', label: song.isVideo ? t.shareVideoMenu : t.shareSongMenu, onPress: run(() => shareSong(song, t)) },
     file && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => shareDownloadedFile(file.fileUri, song.title, file.isVideo, file.videoId)) },
     !file && song.isVideo && { icon: 'paper-plane-outline', label: t.sendFile, onPress: run(() => sharePhoneFile(song.uri, song.mime, song.fileName)) },
     file && !file.isVideo && hasSamsungMusic && { icon: 'musical-notes-outline', label: t.samsungMusic, onPress: run(() => openInSamsungMusic(file).then(refreshLibrary)) },

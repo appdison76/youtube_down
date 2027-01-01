@@ -105,19 +105,21 @@ const readFolder = async () => {
   return files.filter(Boolean);
 };
 
-/** 저절로 찾은 재생목록. 우리에게 있는 노래가 하나도 없는 것은 뺀다 */
+/** 저절로 찾은 재생목록. 내보낸 폴더에 있는데 가져올 노래가 없는 것은 왜 없는지 알 수 있게 맨 뒤에 둔다(songs 가 비어 있다) */
 export const findPhonePlaylists = async (library, t) => {
   const [phone, folder] = await Promise.all([MediaStoreModule.getPhonePlaylists(), readFolder()]);
   const found = [...folder, ...phone.map((p) => ({ ...p, id: `phone-${p.id}` }))]
     .sort((a, b) => b.changedAt - a.changedAt)
     .map((p) => toList(p.id, p.name, readEntries(p.text), p.songs, library, t));
   const names = new Set();
-  return found.filter((p) => {
+  const isNew = (p) => {
     const key = fold(p.name); // 여러 번 내보냈으면 가장 새것만
-    if (!p.name || !p.songs.length || names.has(key)) return false;
+    if (!p.name || names.has(key)) return false;
     names.add(key);
     return true;
-  });
+  };
+  const usable = found.filter((p) => p.songs.length && isNew(p));
+  return [...usable, ...found.filter((p) => !p.songs.length && p.id.startsWith('folder-') && isNew(p))];
 };
 
 /** 직접 고른 파일들. assets = expo-document-picker 가 준 것 */

@@ -5,14 +5,25 @@ import { PickBar } from './PickHeader';
 import { showSaveToast } from './SaveToast';
 import { C } from '../theme';
 import { addSongsToPlaylists, deleteSongs, refreshLibrary, songsIn, takeOutOfPlaylist, useLibrary } from '../services/musicLibrary';
-import { addAllToQueue } from '../services/player';
+import { addAllToQueue, playSongs, playVideo, usePlayer } from '../services/player';
 import { createPlaylist } from '../services/playlistService';
 import { noteUse } from '../services/usage';
 
-/** 고른 노래나 영상으로 할 일: 재생목록에 담기, 맨 뒤에 넣기, 지우기. 재생목록 화면(playlistId)에서는 지우는 대신 목록에서만 뺀다 */
-export default function SongPickBar({ pick, playlistId, videosOnly, t, style }) {
+/** 영상을 화면으로 본다. 이전·다음은 videos 순서대로 */
+export const watch = async (video, videos, t) => {
+  try {
+    await playVideo(video, videos);
+  } catch (error) {
+    console.error('[SongPickBar] video', error);
+    Alert.alert(t.error, t.cannotPlayFile.replace('{error}', error?.message || t.unknownError));
+  }
+};
+
+/** 고른 노래나 영상으로 할 일: 이것만 듣기(영상뿐이면 보기와 소리만 듣기), 재생목록에 담기, 듣던 것 뒤이어 듣기, 지우기. 재생목록 화면(playlistId)에서는 지우는 대신 목록에서만 뺀다 */
+export default function SongPickBar({ pick, playlistId, t, style }) {
   const { songs, videos, playlists } = useLibrary();
   const [adding, setAdding] = useState(false);
+  const { track } = usePlayer();
   const { items } = pick;
   const all = [...songs, ...videos];
 
@@ -24,6 +35,21 @@ export default function SongPickBar({ pick, playlistId, videosOnly, t, style }) 
     } catch (error) {
       console.error('[SongPickBar] add', error);
       Alert.alert(t.error, t.playlistGroupAssignError);
+    }
+  };
+
+  const watching = items.length > 0 && items.every((s) => s.isVideo);
+  const watchPicked = () => {
+    pick.stop();
+    watch(items[0], items, t);
+  };
+  const play = async () => {
+    pick.stop();
+    try {
+      await playSongs(items, { shuffle: false });
+    } catch (error) {
+      console.error('[SongPickBar] play', error);
+      Alert.alert(t.error, t.unknownError);
     }
   };
 
@@ -82,8 +108,10 @@ export default function SongPickBar({ pick, playlistId, videosOnly, t, style }) 
         style={style}
         disabled={!items.length}
         actions={[
-          { icon: 'add-circle-outline', label: t.addToPlaylist, main: true, onPress: () => setAdding(true) },
-          !videosOnly && !items.some((s) => s.isVideo) && { icon: 'list-outline', label: t.playLast, onPress: enqueue },
+          watching && { icon: 'videocam', label: t.watchPicked, main: true, onPress: watchPicked },
+          { icon: watching ? 'headset-outline' : 'play', label: watching ? t.soundOnly : t.playPicked, main: !watching, onPress: play },
+          { icon: 'add-circle-outline', label: t.addToPlaylist, onPress: () => setAdding(true) },
+          !watching && track && { icon: 'list-outline', label: t.playAfter, onPress: enqueue },
           playlistId ? { icon: 'remove-circle-outline', label: t.takeOut, onPress: takeOut } : { icon: 'trash-outline', label: t.delete, color: C.danger, onPress: askDelete },
         ].filter(Boolean)}
       />
