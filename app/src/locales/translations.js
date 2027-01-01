@@ -974,7 +974,7 @@ export const translations = {
     importTitle: '使っていたプレイリストを取り込む',
     importHint: 'ほかの音楽アプリで作ったリストを、作り直さずそのまま使えます',
     importButton: '取り込む',
-    importScreen: 'プレイリストを取り込む',
+    importScreen: 'リストの取り込み',
     importNeedPhone: 'プレイリストの曲を見つけるため、スマホの音楽へのアクセスを許可してください',
     importSamsungTitle: 'まずSamsung Musicで書き出してください',
     openSamsungMusic: 'Samsung Musicを開く',

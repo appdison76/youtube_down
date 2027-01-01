@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
+import { translations } from '../locales/translations';
 import MediaStoreModule from '../modules/MediaStoreModule';
 import { refreshLibrary, songsIn } from './musicLibrary';
 import { addToPlaylists, createPlaylist } from './playlistService';
@@ -9,6 +10,7 @@ import { noteUse } from './usage';
 
 const SAMSUNG_LIKED = /^(!#SamsungMusic_favorites|FavoriteList#\d)/; // 삼성뮤직의 찜. 옛 삼성뮤직은 뒤의 이름을 썼다
 const fold = (text) => (text || '').normalize('NFC').toLowerCase();
+const LIKED_NAMES = new Set(Object.values(translations).map((t) => fold(t.tabFavorites)));
 /** 저장소 이름을 뺀 폴더와 파일 이름. 폰마다 앞부분이 다르다 */
 const place = (path) => fold(path).replace(/\\/g, '/').replace(/^file:\/\//, '').replace(/^\/(storage\/emulated\/\d+|storage\/[^/]+|sdcard|mnt\/sdcard)\//, '').replace(/^(\.?\.?\/)+/, '');
 const nameOf = (path) => path.split('/').pop();
@@ -63,8 +65,12 @@ const toList = (id, name, entries, members, { songs, playlists }, t) => {
   const missing = found === fromText
     ? new Set(places.filter((p) => !find(p))).size
     : Math.max(0, new Set(places).size - new Set(members).size);
-  const shown = SAMSUNG_LIKED.test(name) ? t.tabFavorites : name.trim();
-  const same = playlists.find((p) => fold(p.playlist_name.trim()) === fold(shown));
+  const liked = SAMSUNG_LIKED.test(name);
+  const title = liked ? t.tabFavorites : name.trim();
+  // 찜은 앱 언어에 따라 이름이 달라서, 다른 언어로 가져온 것도 같은 목록으로 본다
+  const same = playlists.find((p) => fold(p.playlist_name.trim()) === fold(title))
+    || (liked && playlists.find((p) => LIKED_NAMES.has(fold(p.playlist_name.trim()))));
+  const shown = same && liked ? same.playlist_name.trim() : title;
   const now = same ? new Set(songsIn(same.playlist_id, songs).map((s) => s.id)) : null;
   const adds = now ? found.filter((s) => !now.has(s.id)).length : 0;
   return {

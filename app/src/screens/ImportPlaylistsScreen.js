@@ -185,7 +185,7 @@ export default function ImportPlaylistsScreen({ navigation }) {
         {done.length ? (
           <TouchableOpacity style={styles.fold} onPress={() => setShowDone((old) => !old)} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ expanded: showDone }}>
             <Ionicons name="checkmark" size={20} color={C.ok} />
-            <Text style={styles.foldText} numberOfLines={1}>{t.importDone.replace('{n}', done.length)}</Text>
+            <Text style={styles.foldText}>{t.importDone.replace('{n}', done.length)}</Text>
             <Text style={styles.foldMore}>{showDone ? t.importHide : t.importShow}</Text>
             <Ionicons name={showDone ? 'chevron-up' : 'chevron-down'} size={17} color={C.accent} />
           </TouchableOpacity>
@@ -267,9 +267,9 @@ const styles = StyleSheet.create({
   allDoneTitle: { marginTop: 10, marginBottom: 4, fontSize: 19, fontWeight: '700', color: C.text },
   center: { textAlign: 'center' },
   adds: { fontWeight: '700', color: C.accent },
-  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginHorizontal: 20, marginTop: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginHorizontal: 20, marginTop: 14, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
   foldText: { flex: 1, fontSize: 15, fontWeight: '700', color: C.text },
-  foldMore: { fontSize: 14, color: C.accent },
+  foldMore: { minWidth: 56, textAlign: 'right', fontSize: 14, color: C.accent }, // 굵은 글꼴을 쓰는 폰에서 끝 글자가 잘리지 않게 넉넉히
   doneRow: { paddingHorizontal: 32, opacity: 0.8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, paddingHorizontal: 20 },
   rowOn: { backgroundColor: 'rgba(122,53,232,0.18)' },
