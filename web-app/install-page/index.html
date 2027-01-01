@@ -102,6 +102,14 @@
         .moments li { padding: 20px 0; border-bottom: 1px solid var(--line); }
         .moments b { display: block; font-size: 15px; color: var(--accent); }
         .moments span { font-size: clamp(20px, 5.4vw, 26px); font-weight: 600; line-height: 1.4; }
+        .film { position: relative; display: block; }
+        .film::before { content: ""; position: absolute; right: 18px; top: 18px; width: 48px; height: 48px; border-radius: 50%; background: var(--grad); box-shadow: 0 6px 20px #0009; }
+        .film::after { content: ""; position: absolute; right: 33px; top: 33px; border: solid #0000; border-width: 9px 0 9px 15px; border-left-color: #fff; }
+        dialog { margin: auto; padding: 0; border: 0; background: none; color: #fff; }
+        dialog::backdrop { background: #000D; }
+        dialog iframe { display: block; width: min(92vw, calc((100dvh - 110px) * .5625)); aspect-ratio: 9/16; border: 0; border-radius: 16px; background: #000; }
+        dialog button { display: block; min-height: 48px; margin: 0 0 6px auto; padding: 0 16px; border: 0; background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        .more { margin-top: 44px; } .more .features strong { font-size: 18px; color: var(--text); } .more .features span { font-size: 16px; }
         .push { text-align: center; }
         details { border-bottom: 1px solid var(--line); }
         summary { padding: 18px 0; font-weight: 600; cursor: pointer; }
@@ -142,13 +150,34 @@
         </div></section>
 
         <section class="only-pro">
-            <div class="in"><h2 class="big">한 번 담으면,<br>언제든 다시</h2></div>
+            <div class="in"><h2 class="big">찾고, 담고, 듣고<br>이거 하나로 끝</h2></div>
             <div class="shots" tabindex="0" aria-label="PRO 앱 화면 모음">
-                <figure><img src="screenshots/download.webp?v=140" width="540" height="1170" loading="lazy" alt="영상과 음악 저장 화면"><figcaption><strong>영상도 음악도 저장</strong></figcaption></figure>
-                <figure><img src="screenshots/files.webp?v=140" width="540" height="1170" loading="lazy" alt="저장한 파일 재생 화면"><figcaption><strong>저장한 건 이어서 재생</strong></figcaption></figure>
-                <figure><img src="screenshots/favorites.webp?v=140" width="540" height="1170" loading="lazy" alt="찜하기 화면"><figcaption><strong>좋은 노래는 찜</strong></figcaption></figure>
+                <figure><img src="screenshots/save.webp?v=1413" width="540" height="1200" loading="lazy" alt="저장 화면"><figcaption><strong>찾은 노래, 바로 내 폰에</strong>영상도 음악도 저장</figcaption></figure>
+                <figure><img src="screenshots/play.webp?v=1413" width="540" height="1200" loading="lazy" alt="큰 재생 화면"><figcaption><strong>화면을 꺼도 계속</strong>다른 앱을 써도 끊기지 않아요</figcaption></figure>
+                <figure><img src="screenshots/videos.webp?v=1413" width="540" height="1200" loading="lazy" alt="영상 모두 보기 화면"><figcaption><strong>영상은 보고, 귀로만 듣고</strong>줄줄이 보다가 소리만 들어도 돼요</figcaption></figure>
+                <figure><img src="screenshots/pick.webp?v=1413" width="540" height="1200" loading="lazy" alt="여러 곡 고르기 화면"><figcaption><strong>지금 듣고 싶은 것만</strong>길게 눌러 골라서 바로 듣기</figcaption></figure>
+                <figure><img src="screenshots/import.webp?v=1413" width="540" height="1200" loading="lazy" alt="재생목록 가져오기 화면"><figcaption><strong>쓰던 재생목록 그대로</strong>삼성뮤직 목록, 다시 안 담아도 돼요</figcaption></figure>
             </div>
-            </section>
+            <div class="in more"><h2>써 보면 못 지워요</h2><ul class="list features">
+                <li><strong>듣다가 잠들어도</strong><span>알아서 꺼져요</span></li>
+                <li><strong>좋은 노래는 친구에게</strong><span>찜한 노래도 영상도 바로 알려 주기</span></li>
+                <li><strong>이 부분 무슨 뜻이지?</strong><span>가사와 해석까지 바로</span></li>
+                <li><strong>저음은 크게, 목소리는 또렷하게</strong><span>내 귀에 맞는 음색으로</span></li>
+                <li><strong>이어폰만 꽂으면</strong><span>한 번 켜 두면 듣던 노래가 이어서 나와요</span></li>
+                <li><strong>앱을 안 열어도</strong><span>홈 화면에서 바로 듣고 찾기</span></li>
+            </ul></div>
+        </section>
+
+        <section>
+            <div class="in"><h2 class="big">30초만 보면<br>바로 알아요</h2></div>
+            <div class="shots" tabindex="0" aria-label="멜로디스냅 영상 모음">
+                <figure><a class="film" href="https://www.youtube.com/shorts/Qie-gonpdB8" data-v="Qie-gonpdB8" target="_blank" rel="noopener" aria-label="이 노래 뭐지? 한 번이면 찾아요 영상 재생"><img src="screenshots/v-main.webp?v=1413" width="540" height="960" loading="lazy" alt=""></a><figcaption><strong>이 노래 뭐지?</strong>한 번이면 찾아요</figcaption></figure>
+                <figure><a class="film" href="https://www.youtube.com/shorts/qkEtJfcJ9_4" data-v="qkEtJfcJ9_4" target="_blank" rel="noopener" aria-label="앱을 몇 개 켜요? 노래 하나 듣는데 영상 재생"><img src="screenshots/v-apps.webp?v=1413" width="540" height="960" loading="lazy" alt=""></a><figcaption><strong>앱을 몇 개 켜요?</strong>노래 하나 듣는데</figcaption></figure>
+                <figure><a class="film" href="https://www.youtube.com/shorts/nksQNHfD9ro" data-v="nksQNHfD9ro" target="_blank" rel="noopener" aria-label="딴 데서 못 찾았어? 여기서 해 봐요 영상 재생"><img src="screenshots/v-why.webp?v=1413" width="540" height="960" loading="lazy" alt=""></a><figcaption><strong>딴 데서 못 찾았어?</strong>여기서 해 봐요</figcaption></figure>
+                <figure><a class="film" href="https://www.youtube.com/shorts/EAWsOnkG4m4" data-v="EAWsOnkG4m4" target="_blank" rel="noopener" aria-label="길 가다 들은 노래 끝나기 전에 찾기 영상 재생"><img src="screenshots/v-street.webp?v=1413" width="540" height="960" loading="lazy" alt=""></a><figcaption><strong>길 가다 들은 노래</strong>끝나기 전에 찾기</figcaption></figure>
+            </div>
+            <div class="in"><p class="info">사진과 영상 속 인물, 목소리는 AI로 만들었어요. <a href="https://www.youtube.com/@melodysnap-music" target="_blank" rel="noopener">유튜브에서 더 보기</a></p></div>
+        </section>
 
         <section><div class="in">
             <h2 class="big">이런 적, 있죠?</h2>
@@ -293,6 +322,25 @@
             check();
             addEventListener('pageshow', (e) => { if (e.persisted) check(); });
             document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+        })();
+    </script>
+    <dialog aria-label="영상"><button type="button">닫기</button><div></div></dialog>
+    <script>
+        (function () {
+            var d = document.querySelector('dialog'), box = d.querySelector('div');
+            if (!d.showModal) return; // 오래된 브라우저는 유튜브로 바로 연다
+            Array.prototype.forEach.call(document.querySelectorAll('.film'), function (a) {
+                a.addEventListener('click', function (e) {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    e.preventDefault();
+                    var f = document.createElement('iframe');
+                    f.src = 'https://www.youtube-nocookie.com/embed/' + a.getAttribute('data-v') + '?autoplay=1&rel=0&playsinline=1';
+                    f.title = a.getAttribute('aria-label'); f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
+                    box.textContent = ''; box.appendChild(f); d.showModal();
+                });
+            });
+            d.addEventListener('close', function () { box.textContent = ''; });
+            d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'BUTTON') d.close(); });
         })();
     </script>
 </body>
