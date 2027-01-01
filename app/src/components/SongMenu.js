@@ -13,12 +13,12 @@ import { translations } from '../locales/translations';
 import { saveFileToDevice, shareDownloadedFile, sharePhoneFile } from '../services/downloadService';
 import { isForeignSong, openLyrics } from '../services/lyrics';
 import { deleteSong, refreshLibrary } from '../services/musicLibrary';
-import { addToQueue, removeFromPlayer } from '../services/player';
+import { addToQueue } from '../services/player';
 import { openInSamsungMusic, useSamsungMusic } from '../services/samsungMusic';
 import { shareSong } from '../services/shareSong';
 
-/** 노래의 ⋮ 메뉴. song 이 있으면 열린다. onLeave = 다른 화면으로 가기 전에 할 일(재생 화면 닫기) */
-export default function SongMenu({ song, onClose, onLeave }) {
+/** 노래의 ⋮ 메뉴. song 이 있으면 열린다. onPick = 이 노래부터 여러 개 고르기. onLeave = 다른 화면으로 가기 전에 할 일(재생 화면 닫기) */
+export default function SongMenu({ song, onClose, onLeave, onPick }) {
   const navigation = useNavigation();
   const { currentLanguage } = useLanguage();
   const t = translations[currentLanguage] || translations.ko;
@@ -39,7 +39,6 @@ export default function SongMenu({ song, onClose, onLeave }) {
 
   const remove = (withPhone) => async () => {
     try {
-      await removeFromPlayer(song.id);
       await deleteSong(song, withPhone);
     } catch (error) {
       console.error('[SongMenu] delete', error);
@@ -73,6 +72,7 @@ export default function SongMenu({ song, onClose, onLeave }) {
     !song.isVideo && { icon: 'play-skip-forward-outline', label: t.playNext, onPress: enqueue(true) },
     !song.isVideo && { icon: 'list-outline', label: t.playLast, onPress: enqueue(false) },
     { icon: 'add-circle-outline', label: t.addToPlaylist, onPress: () => { onClose(); setPicking(song); } },
+    onPick && { icon: 'checkmark-circle-outline', label: t.pickMany, onPress: () => { onClose(); onPick(); } },
     !song.isVideo && { icon: 'document-text-outline', label: t.lyrics, onPress: run(() => openLyrics(song, currentLanguage)) },
     !song.isVideo && isForeignSong(song, currentLanguage) && { icon: 'language-outline', label: t.lyricsTranslated, onPress: run(() => openLyrics(song, currentLanguage, true)) },
     (!song.isVideo || song.videoId) && { icon: 'share-social-outline', label: t.shareSongMenu, onPress: run(() => shareSong(song, t)) },

@@ -2,10 +2,12 @@ import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Artwork from '../components/Artwork';
 import SongList, { PlayButtons } from '../components/SongList';
+import PickHeader from '../components/PickHeader';
 import { Screen, AppHeader } from '../components/ui';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
 import { translations } from '../locales/translations';
+import { usePick } from '../services/pick';
 import { autoList } from '../services/autoLists';
 import { songsIn, useLibrary } from '../services/musicLibrary';
 
@@ -22,12 +24,17 @@ export default function SongGroupScreen({ navigation, route }) {
   }, [songs, videos, kind, id]);
   const title = (kind === 'auto' && t[id]) || name || t.noArtist;
 
+  const pick = usePick(mine);
+
   return (
     <Screen>
-      <AppHeader title={title} onBack={() => navigation.goBack()} />
+      {pick.on ? <PickHeader pick={pick} t={t} /> : <AppHeader title={title} onBack={() => navigation.goBack()} />}
       <SongList
         songs={mine}
         t={t}
+        pick={pick}
+        playlistId={kind === 'playlists' ? id : undefined}
+        atBottom
         ranked={id === 'autoMost'}
         empty={<Text style={styles.empty}>{kind === 'playlists' ? t.emptyPlaylist : kind === 'auto' ? t.autoEmpty : t.noSongs}</Text>}
         header={kind === 'auto' && mine.length ? (

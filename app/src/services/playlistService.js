@@ -182,6 +182,26 @@ export const assignFileToPlaylist = async (fileUri, playlistDataArray) => {
   }
 };
 
+/** 노래들을 재생목록마다 맨 뒤에 차례대로 담는다. 이미 있는 노래는 그대로 둔다 */
+export const addToPlaylists = async (fileUris, playlistIds) => {
+  const database = await getDatabase();
+  await database.withTransactionAsync(async () => {
+    for (const id of playlistIds) {
+      for (const uri of fileUris) {
+        await database.runAsync('INSERT OR IGNORE INTO files_playlists (file_uri, playlist_id) VALUES (?, ?)', [uri, id]);
+      }
+    }
+  });
+};
+
+/** 재생목록에서만 뺀다. 파일은 그대로 남는다 */
+export const removeFromPlaylist = async (fileUris, playlistId) => {
+  const database = await getDatabase();
+  await database.withTransactionAsync(async () => {
+    for (const uri of fileUris) await database.runAsync('DELETE FROM files_playlists WHERE file_uri = ? AND playlist_id = ?', [uri, playlistId]);
+  });
+};
+
 /** 노래들을 차례대로 담은 새 재생목록을 만든다 */
 export const createPlaylistWith = async (playlistName, fileUris) => {
   const playlistId = await createPlaylist(playlistName);

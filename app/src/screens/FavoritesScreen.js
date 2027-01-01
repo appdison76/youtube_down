@@ -22,12 +22,17 @@ import {
   deletePin,
   updatePinName,
   createPin,
+  addFavoritesToPins,
 } from '../services/database';
 import { noteUse } from '../services/usage';
 import { deleteThumbnailCacheIfUnused } from '../services/downloadService';
 import AdBanner from '../components/AdBanner';
 import PinManagerModal from '../components/PinManagerModal';
 import PinSelectorModal from '../components/PinSelectorModal';
+import GroupSheet from '../components/GroupSheet';
+import PickHeader, { PickBar } from '../components/PickHeader';
+import { showSaveToast } from '../components/SaveToast';
+import { usePick } from '../services/pick';
 import { useLanguage } from '../contexts/LanguageContext';
 import { C } from '../theme';
 import { Screen, AppHeader, IconButton } from '../components/ui';
@@ -48,6 +53,9 @@ export default function FavoritesScreen({ navigation }) {
   const [showPinSelector, setShowPinSelector] = useState(false);
   const [selectedItemForPin, setSelectedItemForPin] = useState(null);
   const [selectedPinIds, setSelectedPinIds] = useState([]); // 선택된 핀 ID 목록
+
+  const pick = usePick(filteredFavorites, 'video_id');
+  const [groupAdding, setGroupAdding] = useState(false); // 고른 찜을 넣을 그룹을 묻는 중
 
   // 즐겨찾기 목록 로드
   const loadFavorites = useCallback(async () => {
@@ -195,6 +203,34 @@ export default function FavoritesScreen({ navigation }) {
       console.error('[FavoritesScreen] Error removing favorite:', error);
       Alert.alert(t.error, t.favoritesDeleteError);
     }
+  };
+
+  const addPickedToGroups = async (pinIds) => {
+    const { items } = pick;
+    try {
+      await addFavoritesToPins(items.map((f) => f.video_id), pinIds);
+      pick.stop();
+      showSaveToast({ title: t.addedMany.replace('{n}', items.length), done: true });
+    } catch (error) {
+      console.error('[FavoritesScreen] Error adding to groups:', error);
+      Alert.alert(t.error, t.bookmarkGroupAssignError);
+    }
+    await Promise.all([loadFavorites(), loadPins()]);
+  };
+
+  const askRemovePicked = () => {
+    const { items } = pick;
+    Alert.alert(t.unfavoriteMany.replace('{n}', items.length), undefined, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: t.unfavorite,
+        style: 'destructive',
+        onPress: async () => {
+          pick.stop();
+          for (const item of items) await handleRemoveFavorite(item);
+        },
+      },
+    ]);
   };
 
   // 핀 관리 핸들러
@@ -429,7 +465,15 @@ export default function FavoritesScreen({ navigation }) {
     const hasPin = !!(item.pin_ids && item.pin_ids.length > 0);
 
     return (
-      <TouchableOpacity style={styles.row} onPress={() => handleOpenVideo(item)} activeOpacity={0.7}>
+      <TouchableOpacity
+        style={[styles.row, pick.has(item) && styles.picked]}
+        onPress={() => (pick.on ? pick.toggle(item) : handleOpenVideo(item))}
+        onLongPress={() => (pick.on ? pick.toggle(item) : pick.start(item))}
+        activeOpacity={0.7}
+        accessibilityRole={pick.on ? 'checkbox' : 'button'}
+        accessibilityState={pick.on ? { checked: pick.has(item) } : undefined}
+      >
+        {pick.on ? <Ionicons name={pick.has(item) ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={pick.has(item) ? C.accent : C.sub} style={styles.check} /> : null}
         {item.thumbnail ? (
           <Image source={{ uri: item.thumbnail }} style={styles.thumb} resizeMode="cover" />
         ) : (
@@ -449,6 +493,7 @@ export default function FavoritesScreen({ navigation }) {
             </View>
           ) : null}
         </View>
+        {pick.on ? null : (<>
         <IconButton icon="play" size={20} color={C.accent} style={styles.rowButton} label={t.play} onPress={() => openVideo(item)} />
         <IconButton
           icon={hasPin ? 'bookmark' : 'bookmark-outline'}
@@ -463,19 +508,22 @@ export default function FavoritesScreen({ navigation }) {
           }}
         />
         <IconButton icon="close" size={19} color={C.sub} style={styles.rowButton} label={t.delete} onPress={() => handleRemoveFavorite(item)} />
+        </>)}
       </TouchableOpacity>
     );
   };
 
   return (
     <Screen>
-      <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')}>
-        <IconButton icon="bookmark-outline" size={23} label={t.bookmarkGroupManagement} onPress={() => setShowPinManager(true)} />
-      </AppHeader>
+      {pick.on ? <PickHeader pick={pick} t={t} /> : (
+        <AppHeader title={t.appTitle} onLogoPress={() => navigation.navigate('MusicRecognition')}>
+          <IconButton icon="bookmark-outline" size={23} label={t.bookmarkGroupManagement} onPress={() => setShowPinManager(true)} />
+        </AppHeader>
+      )}
 
       {/* 검색바 */}
       {!loading && (
-        <View style={styles.searchSection}>
+        <View style={[styles.searchSection, pick.on && styles.off]} pointerEvents={pick.on ? 'none' : 'auto'}>
           <View style={styles.field}>
             <Ionicons name="search" size={20} color={C.sub} />
             <TextInput
@@ -513,7 +561,7 @@ export default function FavoritesScreen({ navigation }) {
         if (pinsWithFiles.length === 0) return null;
         
         return (
-          <View style={styles.chips}>
+          <View style={[styles.chips, pick.on && styles.off]} pointerEvents={pick.on ? 'none' : 'auto'}>
             <TouchableOpacity
               style={[
                 styles.chip,
@@ -560,7 +608,7 @@ export default function FavoritesScreen({ navigation }) {
 
       {/* 정렬 버튼 */}
       {showFilters && !loading && (
-        <View style={styles.chips}>
+        <View style={[styles.chips, pick.on && styles.off]} pointerEvents={pick.on ? 'none' : 'auto'}>
           <TouchableOpacity
             style={[
               styles.chip,
@@ -628,6 +676,29 @@ export default function FavoritesScreen({ navigation }) {
         />
       )}
 
+      {pick.on ? (
+        <PickBar
+          disabled={!pick.items.length}
+          actions={[
+            { icon: 'folder-outline', label: t.addToGroup, main: true, onPress: () => setGroupAdding(true) },
+            { icon: 'close-circle-outline', label: t.unfavorite, onPress: askRemovePicked },
+          ]}
+        />
+      ) : null}
+      <GroupSheet
+        visible={groupAdding}
+        title={t.groupAsk}
+        note={t.pickedCount.replace('{n}', pick.items.length)}
+        groups={pins.map((p) => ({ id: p.pin_id, name: p.pin_name }))}
+        newLabel={t.newGroup}
+        placeholder={t.newBookmarkGroupName}
+        button={t.addMany.replace('{n}', pick.items.length)}
+        t={t}
+        onCreate={createPin}
+        onSave={addPickedToGroups}
+        onClose={() => setGroupAdding(false)}
+      />
+
       {/* 핀 관리 모달 */}
       <PinManagerModal
         visible={showPinManager}
@@ -680,6 +751,9 @@ const styles = StyleSheet.create({
   pinBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   pinBadgeText: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: C.accent },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 76, paddingLeft: 20, paddingRight: 8 },
+  picked: { backgroundColor: C.selected },
+  check: { marginRight: 12 },
+  off: { opacity: 0.35 },
   thumb: { width: 92, height: 58, borderRadius: 12, backgroundColor: C.cardAlt },
   rowText: { flex: 1, minWidth: 0, paddingHorizontal: 12 },
   rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: C.text },

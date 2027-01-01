@@ -6,14 +6,15 @@ import MediaStoreModule from '../modules/MediaStoreModule';
 import { AUTO_LISTS, autoList } from './autoLists';
 import { deleteFileWithMetadata, getDownloadedFiles, getKnownNames, getThumbnailCachePath } from './downloadService';
 import { setSongName } from './database';
-import { getPlays, renameInQueue } from './player';
-import { createPlaylistWith, getAllPlaylistSongs, getPlaylists } from './playlistService';
+import { getPlays, removeFromPlayer, renameInQueue } from './player';
+import { addToPlaylists, createPlaylistWith, getAllPlaylistSongs, getPlaylists, removeFromPlaylist } from './playlistService';
 import { plainFileName, songName, videoIdOf } from './songName';
 
 /**
  * 「내 음악」의 노래 목록. 앱에 저장한 것과 폰에 있는 것을 같은 모양으로 모은다.
  * song = { id, uri, title, artist, album, art, artZoom, source: 'app' | 'phone', isVideo, videoId, addedAt, size, playlist_ids, playlistPlace, plays, lastPlayed, copies, file }
  * playlistPlace = { 재생목록 번호: 담은 순서 }, plays = 최근 한 달에 들은 횟수, lastPlayed = 마지막으로 들은 때
+ * paths = copies 의 폴더와 파일 이름(음악만)
  * copies = 같은 노래라서 감춘 것까지 포함한 폰의 파일 주소들, file = 앱에 저장한 파일 정보(getDownloadedFiles)
  */
 let state = { ready: false, songs: [], videos: [], playlists: [], permission: null, videoPermission: null };
@@ -76,6 +77,7 @@ const fromApp = async (file) => ({
   size: file.size,
   names: [file.song.title, file.fileName],
   copies: [],
+  paths: [],
   file,
 });
 
@@ -100,6 +102,7 @@ const fromPhone = (m, knownNames) => {
     names: [m.title, m.fileName],
     duration: m.duration,
     copies: [m.uri],
+    paths: [m.folder + m.fileName],
     file: null,
   };
 };
@@ -116,6 +119,7 @@ const loadPhone = async (knownNames, appSongs) => {
     const same = appById.get(song.videoId) || appByName.get(key(song)) || seen.get(`${key(song)}|${Math.round(song.duration / 1000)}`);
     if (same) {
       same.copies.push(song.uri);
+      same.paths.push(...song.paths);
       return false;
     }
     seen.set(`${key(song)}|${Math.round(song.duration / 1000)}`, song);
@@ -250,6 +254,17 @@ export const songsIn = (playlistId, songs) => songs
   .filter((s) => s.playlistPlace[playlistId])
   .sort((a, b) => a.playlistPlace[playlistId] - b.playlistPlace[playlistId]);
 
+/** 여러 노래를 여러 재생목록의 맨 뒤에 차례대로 담는다. 이미 있는 노래는 그대로 둔다 */
+export const addSongsToPlaylists = async (songs, playlistIds) => {
+  await addToPlaylists(songs.map((s) => s.id), playlistIds);
+  await refreshLibrary();
+};
+
+export const takeOutOfPlaylist = async (songs, playlistId) => {
+  await removeFromPlaylist(songs.map((s) => s.id), playlistId);
+  await refreshLibrary();
+};
+
 export const saveAsPlaylist = async (name, ids) => {
   await createPlaylistWith(name, ids);
   await refreshLibrary();
@@ -262,13 +277,16 @@ export const renameSong = async (song, title, artist) => {
   await refreshLibrary();
 };
 
-/** withPhone: 폰의 음악 폴더에 있는 같은 노래도 함께 지운다 */
-export const deleteSong = async (song, withPhone) => {
-  if (song.source === 'app') {
+/** withPhone: 폰의 음악 폴더에 있는 같은 노래도 함께 지운다. 폰의 것은 한 번에 지워야 안드로이드가 한 번만 묻는다 */
+export const deleteSongs = async (songs, withPhone) => {
+  for (const song of songs) await removeFromPlayer(song.id);
+  for (const song of songs.filter((s) => s.source === 'app')) {
     await FileSystem.deleteAsync(song.file.fileUri, { idempotent: true });
     await deleteFileWithMetadata(song.file.internalName, song.videoId);
     if (song.file.thumbnail?.startsWith('file:')) await FileSystem.deleteAsync(song.file.thumbnail, { idempotent: true });
   }
-  if (withPhone && song.copies.length) await MediaStoreModule.deletePhoneMusic(song.copies);
+  const copies = withPhone ? songs.flatMap((s) => s.copies) : [];
+  if (copies.length) await MediaStoreModule.deletePhoneMusic(copies);
   await refreshLibrary();
 };
+export const deleteSong = (song, withPhone) => deleteSongs([song], withPhone);

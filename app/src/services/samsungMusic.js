@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getApplicationIconAsync } from 'expo-intent-launcher';
+import { getApplicationIconAsync, openApplication, startActivityAsync } from 'expo-intent-launcher';
 import MediaStoreModule from '../modules/MediaStoreModule';
 import { saveFileToDevice } from './downloadService';
 import { noteUse } from './usage';
@@ -16,6 +16,15 @@ export const useSamsungMusic = () => {
   }, []);
   return installed;
 };
+
+/** 삼성뮤직의 설정을 바로 연다. 재생목록 내보내기가 그 안에 있다. 못 열면 첫 화면이라도 연다 */
+export const openSamsungSettings = () => startActivityAsync('com.sec.android.intent.action.SEC_APPLICATION_SETTINGS', {
+  packageName: PACKAGE,
+  className: 'com.samsung.android.app.music.settings.SettingsActivity',
+}).catch((error) => {
+  console.warn('[samsungMusic] settings', error);
+  openApplication(PACKAGE);
+});
 
 const opening = new Set();
 

@@ -6,9 +6,11 @@ import Artwork from '../components/Artwork';
 import BottomSheet from '../components/BottomSheet';
 import Playlists from '../components/Playlists';
 import SongList, { PlayButtons } from '../components/SongList';
+import PickHeader from '../components/PickHeader';
 import { Screen, AppHeader, IconButton, PillButton } from '../components/ui';
 import { C } from '../theme';
 import { useLanguage } from '../contexts/LanguageContext';
+import { usePick } from '../services/pick';
 import { translations } from '../locales/translations';
 import { askPhoneMusic, askPhoneVideos, refreshLibrary, songsIn, useLibrary } from '../services/musicLibrary';
 import { playVideo } from '../services/player';
@@ -69,6 +71,7 @@ export default function DownloadsScreen({ navigation }) {
     .filter((s) => !hasPhone || !SOURCES[source] || s.source === SOURCES[source])
     .filter((s) => !words || `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(words))
     .sort(SORTS[sort]), [isVideos, hasPhone, songs, videos, source, sort, words]);
+  const pick = usePick(shown);
   const groups = useMemo(() => {
     if (tab === 'albums') return groupBy(songs.filter((s) => s.album), 'album');
     if (tab === 'artists') return groupBy(songs, 'artist');
@@ -116,9 +119,11 @@ export default function DownloadsScreen({ navigation }) {
 
   return (
     <Screen>
-      <AppHeader title={t.tabMyFiles} onLogoPress={() => navigation.navigate('MusicRecognition')}>
-        <IconButton icon={query === null ? 'search' : 'close'} size={22} label={query === null ? t.search : t.close} onPress={() => { setQuery(query === null ? '' : null); Keyboard.dismiss(); }} />
-      </AppHeader>
+      {pick.on ? <PickHeader pick={pick} t={t} /> : (
+        <AppHeader title={t.tabMyFiles} onLogoPress={() => navigation.navigate('MusicRecognition')}>
+          <IconButton icon={query === null ? 'search' : 'close'} size={22} label={query === null ? t.search : t.close} onPress={() => { setQuery(query === null ? '' : null); Keyboard.dismiss(); }} />
+        </AppHeader>
+      )}
 
       {query === null ? null : (
         <TextInput
@@ -132,7 +137,7 @@ export default function DownloadsScreen({ navigation }) {
         />
       )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsRow} keyboardShouldPersistTaps="handled">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.tabs, pick.on && styles.off]} pointerEvents={pick.on ? 'none' : 'auto'} contentContainerStyle={styles.tabsRow} keyboardShouldPersistTaps="handled">
         {tabs.map((name) => (
           <TouchableOpacity key={name} style={[styles.tab, tab === name && styles.tabOn]} onPress={() => setTab(name)} accessibilityRole="tab" accessibilityState={{ selected: tab === name }}>
             <Text style={[styles.tabText, tab === name && styles.tabTextOn]}>{t[name]}</Text>
@@ -147,6 +152,7 @@ export default function DownloadsScreen({ navigation }) {
           t={t}
           ads
           showSource={hasPhone}
+          pick={pick}
           onOpen={isVideos ? openVideo : undefined}
           empty={phoneCard && !words ? null : nothing(isVideos ? t.noVideos : t.noSongs)}
           header={(
@@ -187,6 +193,7 @@ export default function DownloadsScreen({ navigation }) {
           searching={!!words}
           empty={nothing()}
           onOpen={openGroup}
+          onImport={() => navigation.navigate('ImportPlaylists')}
           onOpenAuto={(id) => navigation.navigate('SongGroup', { kind: 'auto', id })}
           t={t}
         />
@@ -236,6 +243,7 @@ export default function DownloadsScreen({ navigation }) {
 const styles = StyleSheet.create({
   search: { height: 46, marginHorizontal: 20, marginBottom: 8, paddingHorizontal: 18, borderWidth: 1, borderColor: C.line, borderRadius: 23, fontSize: 15, color: C.text, backgroundColor: C.card },
   tabs: { flexGrow: 0, flexShrink: 0 },
+  off: { opacity: 0.35 },
   tabsRow: { gap: 8, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 },
   tab: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 19, backgroundColor: C.card },
   tabOn: { borderColor: C.accent, backgroundColor: C.selected },

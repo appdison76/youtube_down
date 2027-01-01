@@ -228,6 +228,35 @@ class MediaStoreModule : Module() {
       songs
     }
 
+    // 다른 음악 앱이 폰에 내보낸 재생목록. songs = 담긴 노래의 주소, text = 파일 내용(못 읽으면 비어 있다)
+    @Suppress("DEPRECATION")
+    AsyncFunction("getPhonePlaylists") {
+      val resolver = (appContext.reactContext ?: throw IllegalStateException("React context is null")).contentResolver
+      val lists = MediaStore.Audio.Playlists.EXTERNAL_CONTENT_URI
+      val found = mutableListOf<Map<String, Any?>>()
+      resolver.query(lists, arrayOf(MediaStore.Audio.Playlists._ID, MediaStore.Audio.Playlists.NAME, MediaStore.Audio.Playlists.DATE_MODIFIED), null, null, null)?.use { c ->
+        while (c.moveToNext()) {
+          val id = c.getLong(0)
+          val songs = mutableListOf<String>()
+          try {
+            resolver.query(
+              MediaStore.Audio.Playlists.Members.getContentUri("external", id),
+              arrayOf(MediaStore.Audio.Playlists.Members.AUDIO_ID), null, null, MediaStore.Audio.Playlists.Members.PLAY_ORDER,
+            )?.use { m -> while (m.moveToNext()) songs += Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, m.getLong(0).toString()).toString() }
+          } catch (e: Exception) {
+            Log.w("MediaStoreModule", "playlist members $id", e)
+          }
+          val text = try {
+            resolver.openInputStream(Uri.withAppendedPath(lists, id.toString()))?.use { it.bufferedReader().readText() } ?: ""
+          } catch (e: Exception) {
+            ""
+          }
+          found += mapOf("id" to id.toString(), "name" to (c.getString(1) ?: ""), "changedAt" to c.getLong(2) * 1000.0, "songs" to songs, "text" to text)
+        }
+      }
+      found
+    }
+
     // 폰에 있는 영상. 안드로이드 14부터는 허용한 영상만 나올 수도 있다
     AsyncFunction("getPhoneVideos") {
       val context = appContext.reactContext ?: throw IllegalStateException("React context is null")

@@ -86,6 +86,12 @@ export const moveInQueue = (from, to) => Player.move(from, to);
 export const removeFromQueue = (index) => Player.removeAt(index);
 /** 지금 노래 바로 다음(next)이나 맨 뒤에 넣는다. 듣던 노래가 없으면 바로 튼다 */
 export const addToQueue = (song, next) => (state.track ? Player.insert(toTrack(song), next) : playSongs([song]));
+/** 여러 곡을 맨 뒤에. 듣던 노래가 없으면 그 곡들을 처음부터 튼다 */
+export const addAllToQueue = async (songs) => {
+  if (!state.track) return playSongs(songs);
+  for (const song of songs) await Player.insert(toTrack(song), false);
+  return undefined;
+};
 export const renameInQueue = (id, title, artist) => Player.rename(id, title, artist);
 /** 들은 기록. 노래 번호 → { count: 최근 한 달에 들은 횟수, last: 마지막으로 들은 때 } */
 export const getPlays = async () => new Map((await Player.getPlays()).map((p) => [p.id, p]));

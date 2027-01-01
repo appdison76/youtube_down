@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Artwork from './Artwork';
 import BottomSheet from './BottomSheet';
 import NameSheet from './NameSheet';
-import { IconButton } from './ui';
+import { IconButton, PillButton } from './ui';
 import { C } from '../theme';
 import { AUTO_LISTS, autoList } from '../services/autoLists';
 import { refreshLibrary } from '../services/musicLibrary';
@@ -12,7 +12,7 @@ import { createPlaylist, deletePlaylist, updatePlaylist } from '../services/play
 import { noteUse } from '../services/usage';
 
 /** 「내 음악」의 재생목록 탭: 저절로 모이는 목록과 내가 만든 목록. groups = [{ id, name, songs }] */
-export default function Playlists({ songs, groups, searching, empty, onOpen, onOpenAuto, t }) {
+export default function Playlists({ songs, groups, searching, empty, onOpen, onOpenAuto, onImport, t }) {
   const [menu, setMenu] = useState(null); // ⋮ 를 누른 목록
   const [naming, setNaming] = useState(null); // 이름을 적는 중인 목록. 새로 만들 때는 {}
 
@@ -50,6 +50,18 @@ export default function Playlists({ songs, groups, searching, empty, onOpen, onO
         <View style={styles.plus}><Ionicons name="add" size={26} color={C.accent} /></View>
         <Text style={styles.name}>{t.newPlaylist}</Text>
       </TouchableOpacity>
+      {groups.length ? (
+        <TouchableOpacity style={styles.row} onPress={onImport} activeOpacity={0.7} accessibilityRole="button">
+          <View style={styles.plus}><Ionicons name="download-outline" size={23} color={C.accent} /></View>
+          <Text style={styles.name}>{t.importTitle}</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.importCard}>
+          <Text style={styles.name}>{t.importTitle}</Text>
+          <Text style={styles.importHint}>{t.importHint}</Text>
+          <PillButton small primary icon="download-outline" title={t.importButton} onPress={onImport} />
+        </View>
+      )}
     </>
   );
 
@@ -97,6 +109,8 @@ const styles = StyleSheet.create({
   label: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, fontSize: 13, color: C.sub },
   cards: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingHorizontal: 20, paddingBottom: 20 },
   card: { width: '48.3%', padding: 15, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.card },
+  importCard: { marginHorizontal: 20, marginTop: 8, padding: 18, borderWidth: 1, borderColor: C.line, borderRadius: 18, backgroundColor: C.card },
+  importHint: { marginTop: 4, marginBottom: 14, fontSize: 14, lineHeight: 20, color: C.sub },
   icon: { width: 42, height: 42, marginBottom: 12, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 15, fontWeight: '700', color: C.text },
   count: { marginTop: 3, fontSize: 13, color: C.sub },

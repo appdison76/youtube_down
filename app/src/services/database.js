@@ -307,6 +307,18 @@ export const assignPinToFavorite = async (videoId, pinDataArray) => {
   }
 };
 
+/** 찜 여러 개를 그룹들에 더한다. 이미 들어 있던 그룹은 그대로 둔다 */
+export const addFavoritesToPins = async (videoIds, pinIds) => {
+  const database = await getDatabase();
+  await database.withTransactionAsync(async () => {
+    for (const videoId of videoIds) {
+      for (const pinId of pinIds) {
+        await database.runAsync('INSERT OR IGNORE INTO favorites_pins (favorite_id, pin_id) VALUES (?, ?)', [videoId, pinId]);
+      }
+    }
+  });
+};
+
 // 즐겨찾기에서 핀 제거
 export const removePinFromFavorite = async (videoId, pinId) => {
   try {

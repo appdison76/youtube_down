@@ -1,0 +1,143 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+import MediaStoreModule from '../modules/MediaStoreModule';
+import { refreshLibrary, songsIn } from './musicLibrary';
+import { addToPlaylists, createPlaylist } from './playlistService';
+import { noteUse } from './usage';
+
+/** 다른 음악 앱이 내보낸 재생목록(m3u, m3u8, 삼성뮤직의 smpl)을 읽어 우리 노래와 맞춘다 */
+
+const SAMSUNG_LIKED = /^!#SamsungMusic_favorites/;
+const fold = (text) => (text || '').normalize('NFC').toLowerCase();
+/** 저장소 이름을 뺀 폴더와 파일 이름. 폰마다 앞부분이 다르다 */
+const place = (path) => fold(path).replace(/\\/g, '/').replace(/^file:\/\//, '').replace(/^\/(storage\/emulated\/\d+|storage\/[^/]+|sdcard|mnt\/sdcard)\//, '').replace(/^(\.?\.?\/)+/, '');
+const nameOf = (path) => path.split('/').pop();
+
+/** 파일 내용에서 노래 파일의 위치들을 담긴 순서대로 */
+export const readEntries = (text) => {
+  const body = (text || '').replace(/^\uFEFF/, '').trim();
+  if (body.startsWith('{')) {
+    try {
+      return (JSON.parse(body).members || []).slice().sort((a, b) => a.order - b.order).map((m) => m.info).filter(Boolean);
+    } catch (error) {
+      console.warn('[phonePlaylists] smpl', error);
+      return [];
+    }
+  }
+  return body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
+    if (!l.startsWith('file:')) return l;
+    try { return decodeURIComponent(l); } catch { return l; }
+  });
+};
+
+/** 파일 위치로 노래를 찾는다. 폴더가 바뀌었으면 이름이 같은 파일이 하나뿐일 때만 그것으로 본다 */
+const finder = (songs) => {
+  const byPlace = new Map();
+  const byName = new Map();
+  songs.forEach((song) => song.paths.forEach((path) => {
+    const p = place(path);
+    byPlace.set(p, song);
+    const name = nameOf(p);
+    byName.set(name, byName.has(name) && byName.get(name) !== song ? null : song);
+  }));
+  return (entry) => byPlace.get(place(entry)) || byName.get(nameOf(place(entry))) || null;
+};
+
+const unique = (songs) => [...new Set(songs.filter(Boolean))];
+
+/** 가져올 수 있는 모양으로. total = 원래 담긴 수, have = 이미 똑같이 가져왔는지 */
+const toList = (id, name, entries, members, { songs, playlists }, t) => {
+  const byUri = new Map(songs.flatMap((s) => s.copies.map((uri) => [uri, s])));
+  const find = finder(songs);
+  const fromText = unique(entries.map(find));
+  const fromPhone = unique(members.map((uri) => byUri.get(uri)));
+  const found = fromText.length >= fromPhone.length ? fromText : fromPhone;
+  // 같은 노래의 사본은 하나로 세고, 우리에게 없는 노래만 모자란 것으로 센다
+  const missing = found === fromText
+    ? new Set(entries.filter((e) => !find(e)).map(place)).size
+    : Math.max(0, new Set(entries.map(place)).size - new Set(members).size);
+  const shown = SAMSUNG_LIKED.test(name) ? t.tabFavorites : name.trim();
+  const same = playlists.find((p) => fold(p.playlist_name.trim()) === fold(shown));
+  const now = same ? new Set(songsIn(same.playlist_id, songs).map((s) => s.id)) : null;
+  return {
+    id,
+    name: shown,
+    songs: found,
+    total: found.length + missing,
+    sameId: same?.playlist_id || null,
+    have: !!now && found.every((s) => now.has(s.id)),
+  };
+};
+
+const LIST_FILE = /\.(m3u8?|smpl)(\.(json|txt|bin))?$/i; // 폰에 따라 뒤에 하나가 더 붙기도 한다
+const Folder = FileSystem.StorageAccessFramework;
+const FOLDER_KEY = '@playlists:folder';
+// 삼성뮤직이 내보내는 곳. 처음 여는 자리일 뿐이라 없어도 된다
+const SAMSUNG_FOLDER = 'content://com.android.externalstorage.documents/document/primary%3ADownload%2FSamsungMusic%2FPlaylists';
+
+/** 내보낸 폴더를 봐도 되는지 묻는다. 삼성뮤직의 파일(smpl)은 폴더를 허용받아야만 읽을 수 있다. 한 번 허용하면 다음부터 저절로 읽는다 */
+export const askPlaylistFolder = async () => {
+  const answer = await Folder.requestDirectoryPermissionsAsync(SAMSUNG_FOLDER);
+  if (!answer.granted) return false;
+  await AsyncStorage.setItem(FOLDER_KEY, answer.directoryUri);
+  return true;
+};
+
+/** 허용받은 폴더에 있는 재생목록 파일들 */
+const readFolder = async () => {
+  const folder = await AsyncStorage.getItem(FOLDER_KEY);
+  if (!folder) return [];
+  const uris = await Folder.readDirectoryAsync(folder).catch((error) => {
+    console.warn('[phonePlaylists] folder', error); // 폴더가 없어졌거나 허용이 풀렸다
+    return [];
+  });
+  const files = await Promise.all(uris.map(async (uri) => {
+    const fileName = decodeURIComponent(uri).split('/').pop();
+    if (!LIST_FILE.test(fileName)) return null;
+    try {
+      const [text, info] = await Promise.all([Folder.readAsStringAsync(uri), FileSystem.getInfoAsync(uri)]);
+      return { id: `folder-${fileName}`, name: fileName.replace(LIST_FILE, ''), changedAt: (info.modificationTime || 0) * 1000, songs: [], text };
+    } catch (error) {
+      console.warn('[phonePlaylists]', fileName, error);
+      return null;
+    }
+  }));
+  return files.filter(Boolean);
+};
+
+/** 저절로 찾은 재생목록. 우리에게 있는 노래가 하나도 없는 것은 뺀다 */
+export const findPhonePlaylists = async (library, t) => {
+  const [phone, folder] = await Promise.all([MediaStoreModule.getPhonePlaylists(), readFolder()]);
+  const found = [...folder, ...phone.map((p) => ({ ...p, id: `phone-${p.id}` }))]
+    .sort((a, b) => b.changedAt - a.changedAt)
+    .map((p) => toList(p.id, p.name, readEntries(p.text), p.songs, library, t));
+  const names = new Set();
+  return found.filter((p) => {
+    const key = fold(p.name); // 여러 번 내보냈으면 가장 새것만
+    if (!p.name || !p.songs.length || names.has(key)) return false;
+    names.add(key);
+    return true;
+  });
+};
+
+/** 직접 고른 파일들. assets = expo-document-picker 가 준 것 */
+export const readPlaylistFiles = async (assets, library, t) => {
+  const lists = [];
+  for (const file of assets) {
+    if (!LIST_FILE.test(file.name || '') || file.size > 5_000_000) continue;
+    const text = await FileSystem.readAsStringAsync(file.uri);
+    const list = toList(`file-${file.name}`, file.name.replace(LIST_FILE, ''), readEntries(text), [], library, t);
+    if (list.songs.length) lists.push(list);
+  }
+  return lists;
+};
+
+/** 고른 재생목록을 우리 것으로. 같은 이름이 있으면 거기에 없는 노래만 더한다 */
+export const importPlaylists = async (lists) => {
+  for (const list of [...lists].reverse()) { // 새 목록이 위로 가므로 뒤에서부터 만든다
+    const id = list.sameId || await createPlaylist(list.name);
+    await addToPlaylists(list.songs.map((s) => s.id), [id]);
+  }
+  noteUse('playlist');
+  await refreshLibrary();
+};
