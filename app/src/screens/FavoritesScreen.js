@@ -97,14 +97,15 @@ export default function FavoritesScreen({ navigation }) {
     });
   }, []);
 
-  // 화면 포커스 시 즐겨찾기 목록 새로고침
+  // 화면 포커스 시 즐겨찾기와 그룹 목록 새로고침
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       loadFavorites();
+      loadPins(); // 다른 화면에서 찜하며 새로 만든 그룹도 바로 보이게
     });
 
     return unsubscribe;
-  }, [navigation, loadFavorites]);
+  }, [navigation, loadFavorites, loadPins]);
 
   // 핀 목록이 변경될 때 현재 필터가 유효한지 확인
   useEffect(() => {
