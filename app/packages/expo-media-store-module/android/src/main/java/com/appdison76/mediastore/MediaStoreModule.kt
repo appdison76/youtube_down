@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ClipData
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -15,8 +16,14 @@ import expo.modules.kotlin.Promise
 import java.io.File
 import java.io.FileInputStream
 import java.net.URLDecoder
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 class MediaStoreModule : Module() {
+  // readTextFolder 가 읽어 둔 내용. 파일 → (바뀐 시각, 내용). 바뀌지 않은 파일은 다시 읽지 않는다
+  private val texts = ConcurrentHashMap<String, Pair<Long, String>>()
+
   private fun startOutside(intent: Intent) {
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val from = appContext.currentActivity ?: appContext.reactContext ?: throw IllegalStateException("React context is null")
@@ -226,6 +233,41 @@ class MediaStoreModule : Module() {
         }
       }
       songs
+    }
+
+    // 허용받은 폴더에서 이름이 pattern 에 맞는 글 파일을 모두 읽는다. 목록은 한 번에 묻고 내용은 여럿을 함께 읽는다(수백 개일 수 있다)
+    AsyncFunction("readTextFolder") { folder: String, pattern: String ->
+      val resolver = (appContext.reactContext ?: throw IllegalStateException("React context is null")).contentResolver
+      val tree = Uri.parse(folder)
+      val wanted = Regex(pattern, RegexOption.IGNORE_CASE)
+      val files = mutableListOf<Triple<String, String, Long>>()
+      resolver.query(
+        DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+        arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null,
+      )?.use { c ->
+        while (c.moveToNext()) {
+          val name = c.getString(1) ?: continue
+          if (wanted.containsMatchIn(name)) files += Triple(c.getString(0), name, c.getLong(2))
+        }
+      }
+      val pool = Executors.newFixedThreadPool(6)
+      try {
+        pool.invokeAll(files.map { (id, name, changedAt) ->
+          Callable {
+            try {
+              val known = texts[id]?.takeIf { changedAt > 0 && it.first == changedAt }?.second
+              val text = known ?: resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id))?.use { it.bufferedReader().readText() } ?: ""
+              texts[id] = changedAt to text
+              mapOf("fileName" to name, "changedAt" to changedAt.toDouble(), "text" to text)
+            } catch (e: Exception) {
+              Log.w("MediaStoreModule", "readTextFolder", e)
+              null
+            }
+          }
+        }).mapNotNull { it.get() }
+      } finally {
+        pool.shutdown()
+      }
     }
 
     // 다른 음악 앱이 폰에 내보낸 재생목록. songs = 담긴 노래의 주소, text = 파일 내용(못 읽으면 비어 있다)

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, AppState, Linking, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +28,10 @@ export default function ImportPlaylistsScreen({ navigation }) {
   const [changed, setChanged] = useState({}); // 사람이 직접 바꾼 선택. 번호 → 골랐는지
   const [saving, setSaving] = useState(false);
   const [exported, setExported] = useState(false); // 삼성뮤직에 다녀왔는지
+  const [reading, setReading] = useState(false); // 내보낸 폴더를 읽는 중
+  const asking = useRef(false);
+  const scroll = useRef(null);
+  const [showDone, setShowDone] = useState(false); // 이미 가져온 목록을 펼쳤는지
 
   useEffect(() => {
     refreshLibrary();
@@ -47,9 +51,11 @@ export default function ImportPlaylistsScreen({ navigation }) {
   }, [library, t]);
 
   const lists = useMemo(() => [...files, ...(phone || []).filter((p) => !files.some((f) => f.name === p.name))], [files, phone]);
-  const isOn = (list) => changed[list.id] ?? !list.have;
+  const isOn = (list) => changed[list.id] ?? true;
   const usable = lists.filter((list) => list.songs.length);
-  const chosen = usable.filter(isOn);
+  const fresh = usable.filter((list) => !list.have);
+  const done = usable.filter((list) => list.have); // 이미 똑같이 가져온 것
+  const chosen = fresh.filter(isOn);
 
   const allow = async () => {
     try {
@@ -60,14 +66,21 @@ export default function ImportPlaylistsScreen({ navigation }) {
   };
 
   const loadFolder = async () => {
+    if (asking.current) return; // 여러 번 눌러도 폴더는 한 번만 묻는다
+    asking.current = true;
+    setReading(true);
     try {
       if (!(await askPlaylistFolder())) return;
       const found = await findPhonePlaylists(library, t);
       setPhone(found);
-      if (!found.length) Alert.alert(t.notice, t.importNoneYet);
+      if (found.length) scroll.current?.scrollTo({ y: 0 }); // 찾은 목록은 맨 위에 나온다
+      else Alert.alert(t.notice, t.importNoneYet);
     } catch (error) {
       console.error('[ImportPlaylists] folder', error);
       Alert.alert(t.error, t.importFailed);
+    } finally {
+      asking.current = false;
+      setReading(false);
     }
   };
 
@@ -84,8 +97,10 @@ export default function ImportPlaylistsScreen({ navigation }) {
       const answer = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true });
       if (answer.canceled) return;
       const found = await readPlaylistFiles(answer.assets, library, t);
-      if (found.length) setFiles(found);
-      else Alert.alert(t.notice, t.importNoList);
+      if (found.length) {
+        setFiles(found);
+        scroll.current?.scrollTo({ y: 0 });
+      } else Alert.alert(t.notice, t.importNoList);
     } catch (error) {
       console.error('[ImportPlaylists] file', error);
       Alert.alert(t.error, t.importFailed);
@@ -112,6 +127,8 @@ export default function ImportPlaylistsScreen({ navigation }) {
     </View>
   );
 
+  const countOf = (list) => (list.songs.length < list.total ? t.importPart.replace('{all}', list.total).replace('{n}', list.songs.length) : t.songCount.replace('{n}', list.songs.length));
+
   let body;
   if (library.ready && !library.permission) {
     body = (
@@ -126,17 +143,31 @@ export default function ImportPlaylistsScreen({ navigation }) {
   } else {
     body = (
       <>
-        {usable.length ? <Text style={styles.label}>{t.importFound.replace('{n}', usable.length)}</Text> : null}
-        {usable.map((list) => {
+        {fresh.length ? (
+          <View style={styles.top}>
+            <Text style={styles.topTitle}>{t.importNew.replace('{n}', fresh.length)}</Text>
+            <Text style={styles.hint}>{t.importOnlyList}</Text>
+          </View>
+        ) : null}
+        {!fresh.length && done.length ? (
+          <View style={styles.allDone}>
+            <Ionicons name="checkmark-circle" size={58} color={C.ok} />
+            <Text style={styles.allDoneTitle}>{t.importAllDone}</Text>
+            <Text style={[styles.hint, styles.center]}>{t.importAllDoneHint}</Text>
+          </View>
+        ) : null}
+        {fresh.map((list) => {
           const on = isOn(list);
-          const count = list.songs.length < list.total ? t.importPart.replace('{all}', list.total).replace('{n}', list.songs.length) : t.songCount.replace('{n}', list.songs.length);
           return (
             <TouchableOpacity key={list.id} style={[styles.row, on && styles.rowOn]} onPress={() => setChanged((old) => ({ ...old, [list.id]: !on }))} activeOpacity={0.7} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={25} color={on ? C.accent : C.sub} />
               <Artwork uri={list.songs[0].art} zoom={list.songs[0].artZoom} size={50} />
               <View style={styles.text}>
                 <Text style={styles.name} numberOfLines={1}>{list.name}</Text>
-                <Text style={styles.count}>{[count, list.have && t.importHave].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.count}>
+                  {countOf(list)}
+                  {list.adds ? <Text style={styles.adds}>{` · ${t.importAdds.replace('{n}', list.adds)}`}</Text> : null}
+                </Text>
               </View>
             </TouchableOpacity>
           );
@@ -150,7 +181,24 @@ export default function ImportPlaylistsScreen({ navigation }) {
             </View>
           </View>
         ))}
-        {usable.some((l) => l.songs.length < l.total) ? <Text style={styles.label}>{t.importMissing}</Text> : null}
+        {fresh.some((l) => l.songs.length < l.total) ? <Text style={styles.label}>{t.importMissing}</Text> : null}
+        {done.length ? (
+          <TouchableOpacity style={styles.fold} onPress={() => setShowDone((old) => !old)} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ expanded: showDone }}>
+            <Ionicons name="checkmark" size={20} color={C.ok} />
+            <Text style={styles.foldText} numberOfLines={1}>{t.importDone.replace('{n}', done.length)}</Text>
+            <Text style={styles.foldMore}>{showDone ? t.importHide : t.importShow}</Text>
+            <Ionicons name={showDone ? 'chevron-up' : 'chevron-down'} size={17} color={C.accent} />
+          </TouchableOpacity>
+        ) : null}
+        {showDone ? done.map((list) => (
+          <View key={list.id} style={[styles.row, styles.doneRow]}>
+            <Artwork uri={list.songs[0].art} zoom={list.songs[0].artZoom} size={50} />
+            <View style={styles.text}>
+              <Text style={styles.name} numberOfLines={1}>{list.name}</Text>
+              <Text style={styles.count}>{countOf(list)}</Text>
+            </View>
+          </View>
+        )) : null}
 
         {hasSamsungMusic ? (
           <View style={styles.card}>
@@ -174,7 +222,8 @@ export default function ImportPlaylistsScreen({ navigation }) {
             {step(5, t.importDo4)}
             <View style={styles.inStep}>
               <Text style={styles.hint}>{t.importBack}</Text>
-              <PillButton small primary={!usable.length && exported} icon="folder-open-outline" title={t.importLoad} style={styles.button} onPress={loadFolder} />
+              <PillButton small primary={!usable.length && exported} icon="folder-open-outline" title={t.importLoad} style={styles.button} disabled={reading} onPress={loadFolder} />
+              {reading ? <ActivityIndicator color={C.accent} style={styles.reading} /> : null}
               <Text style={[styles.hint, styles.after]}>{t.importAgain}</Text>
             </View>
           </View>
@@ -197,10 +246,10 @@ export default function ImportPlaylistsScreen({ navigation }) {
   return (
     <Screen>
       <AppHeader title={t.importScreen} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.body}>{body}</ScrollView>
-      {usable.length && library.permission ? (
+      <ScrollView ref={scroll} contentContainerStyle={styles.body}>{body}</ScrollView>
+      {fresh.length && library.permission ? (
         <View style={[styles.bottom, { paddingBottom: 12 + (track ? 0 : insets.bottom) }]}>
-          <PillButton primary title={t.importMany.replace('{n}', chosen.length)} disabled={saving || !chosen.length} onPress={save} />
+          <PillButton primary title={saving ? t.importBusy : t.importMany.replace('{n}', chosen.length)} disabled={saving || !chosen.length} onPress={save} />
         </View>
       ) : null}
     </Screen>
@@ -210,7 +259,18 @@ export default function ImportPlaylistsScreen({ navigation }) {
 const styles = StyleSheet.create({
   body: { paddingTop: 6, paddingBottom: 30 },
   loading: { marginTop: 80 },
+  reading: { marginTop: 12 },
   label: { paddingHorizontal: 20, paddingVertical: 10, fontSize: 14, color: C.sub },
+  top: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  topTitle: { fontSize: 16, fontWeight: '700', color: C.text },
+  allDone: { alignItems: 'center', paddingHorizontal: 30, paddingTop: 26, paddingBottom: 18 },
+  allDoneTitle: { marginTop: 10, marginBottom: 4, fontSize: 19, fontWeight: '700', color: C.text },
+  center: { textAlign: 'center' },
+  adds: { fontWeight: '700', color: C.accent },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginHorizontal: 20, marginTop: 14, paddingHorizontal: 16, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.card },
+  foldText: { flex: 1, fontSize: 15, fontWeight: '700', color: C.text },
+  foldMore: { fontSize: 14, color: C.accent },
+  doneRow: { paddingHorizontal: 32, opacity: 0.8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, paddingHorizontal: 20 },
   rowOn: { backgroundColor: 'rgba(122,53,232,0.18)' },
   text: { flex: 1 },

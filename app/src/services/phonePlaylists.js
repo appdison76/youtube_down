@@ -7,7 +7,7 @@ import { noteUse } from './usage';
 
 /** 다른 음악 앱이 내보낸 재생목록(m3u, m3u8, 삼성뮤직의 smpl)을 읽어 우리 노래와 맞춘다 */
 
-const SAMSUNG_LIKED = /^!#SamsungMusic_favorites/;
+const SAMSUNG_LIKED = /^(!#SamsungMusic_favorites|FavoriteList#\d)/; // 삼성뮤직의 찜. 옛 삼성뮤직은 뒤의 이름을 썼다
 const fold = (text) => (text || '').normalize('NFC').toLowerCase();
 /** 저장소 이름을 뺀 폴더와 파일 이름. 폰마다 앞부분이 다르다 */
 const place = (path) => fold(path).replace(/\\/g, '/').replace(/^file:\/\//, '').replace(/^\/(storage\/emulated\/\d+|storage\/[^/]+|sdcard|mnt\/sdcard)\//, '').replace(/^(\.?\.?\/)+/, '');
@@ -30,6 +30,13 @@ export const readEntries = (text) => {
   });
 };
 
+/** 노래를 빨리 찾는 표. 노래가 수천 곡이면 만드는 데 오래 걸려서 노래 목록마다 한 번만 만든다 */
+const tables = new WeakMap();
+const tableOf = (songs) => {
+  if (!tables.has(songs)) tables.set(songs, { find: finder(songs), byUri: new Map(songs.flatMap((s) => s.copies.map((uri) => [uri, s]))) });
+  return tables.get(songs);
+};
+
 /** 파일 위치로 노래를 찾는다. 폴더가 바뀌었으면 이름이 같은 파일이 하나뿐일 때만 그것으로 본다 */
 const finder = (songs) => {
   const byPlace = new Map();
@@ -40,32 +47,34 @@ const finder = (songs) => {
     const name = nameOf(p);
     byName.set(name, byName.has(name) && byName.get(name) !== song ? null : song);
   }));
-  return (entry) => byPlace.get(place(entry)) || byName.get(nameOf(place(entry))) || null;
+  return (p) => byPlace.get(p) || byName.get(nameOf(p)) || null;
 };
 
 const unique = (songs) => [...new Set(songs.filter(Boolean))];
 
-/** 가져올 수 있는 모양으로. total = 원래 담긴 수, have = 이미 똑같이 가져왔는지 */
+/** 가져올 수 있는 모양으로. total = 원래 담긴 수, have = 이미 똑같이 가져왔는지, adds = 이미 가져온 목록에 새로 더해질 수(처음이면 0) */
 const toList = (id, name, entries, members, { songs, playlists }, t) => {
-  const byUri = new Map(songs.flatMap((s) => s.copies.map((uri) => [uri, s])));
-  const find = finder(songs);
-  const fromText = unique(entries.map(find));
+  const { find, byUri } = tableOf(songs);
+  const places = entries.map(place);
+  const fromText = unique(places.map(find));
   const fromPhone = unique(members.map((uri) => byUri.get(uri)));
   const found = fromText.length >= fromPhone.length ? fromText : fromPhone;
   // 같은 노래의 사본은 하나로 세고, 우리에게 없는 노래만 모자란 것으로 센다
   const missing = found === fromText
-    ? new Set(entries.filter((e) => !find(e)).map(place)).size
-    : Math.max(0, new Set(entries.map(place)).size - new Set(members).size);
+    ? new Set(places.filter((p) => !find(p))).size
+    : Math.max(0, new Set(places).size - new Set(members).size);
   const shown = SAMSUNG_LIKED.test(name) ? t.tabFavorites : name.trim();
   const same = playlists.find((p) => fold(p.playlist_name.trim()) === fold(shown));
   const now = same ? new Set(songsIn(same.playlist_id, songs).map((s) => s.id)) : null;
+  const adds = now ? found.filter((s) => !now.has(s.id)).length : 0;
   return {
     id,
     name: shown,
     songs: found,
     total: found.length + missing,
     sameId: same?.playlist_id || null,
-    have: !!now && found.every((s) => now.has(s.id)),
+    have: !!now && !adds,
+    adds,
   };
 };
 
@@ -87,30 +96,37 @@ export const askPlaylistFolder = async () => {
 const readFolder = async () => {
   const folder = await AsyncStorage.getItem(FOLDER_KEY);
   if (!folder) return [];
-  const uris = await Folder.readDirectoryAsync(folder).catch((error) => {
+  const files = await MediaStoreModule.readTextFolder(folder, LIST_FILE.source).catch((error) => {
     console.warn('[phonePlaylists] folder', error); // 폴더가 없어졌거나 허용이 풀렸다
     return [];
   });
-  const files = await Promise.all(uris.map(async (uri) => {
-    const fileName = decodeURIComponent(uri).split('/').pop();
-    if (!LIST_FILE.test(fileName)) return null;
-    try {
-      const [text, info] = await Promise.all([Folder.readAsStringAsync(uri), FileSystem.getInfoAsync(uri)]);
-      return { id: `folder-${fileName}`, name: fileName.replace(LIST_FILE, ''), changedAt: (info.modificationTime || 0) * 1000, songs: [], text };
-    } catch (error) {
-      console.warn('[phonePlaylists]', fileName, error);
-      return null;
-    }
-  }));
-  return files.filter(Boolean);
+  return dropOldCopies(files.map(({ fileName, changedAt, text }) => ({ name: fileName.replace(LIST_FILE, ''), changedAt, songs: [], entries: readEntries(text) })));
+};
+
+/** 삼성뮤직은 다시 내보낼 때마다 「이름 (1)」, 「이름 (2)」를 새로 만든다. 노래가 절반 넘게 겹치면 같은 목록으로 보고 가장 새것만 원래 이름으로 남긴다 */
+const dropOldCopies = (files) => {
+  const byName = new Map(files.map((f) => [f.name, f]));
+  const kept = new Map();
+  files.forEach((f) => {
+    const original = byName.get(f.name.replace(/ \(\d+\)$/, ''));
+    const first = new Set(original?.entries);
+    const shared = f.entries.filter((e) => first.has(e)).length;
+    const isCopy = original && original !== f && shared * 2 >= Math.max(first.size, f.entries.length);
+    const name = isCopy ? original.name : f.name;
+    const old = kept.get(name);
+    if (!old || f.changedAt > old.changedAt) kept.set(name, { ...f, name, id: `folder-${name}` });
+  });
+  return [...kept.values()];
 };
 
 /** 저절로 찾은 재생목록. 내보낸 폴더에 있는데 가져올 노래가 없는 것은 왜 없는지 알 수 있게 맨 뒤에 둔다(songs 가 비어 있다) */
 export const findPhonePlaylists = async (library, t) => {
+  const start = Date.now();
   const [phone, folder] = await Promise.all([MediaStoreModule.getPhonePlaylists(), readFolder()]);
-  const found = [...folder, ...phone.map((p) => ({ ...p, id: `phone-${p.id}` }))]
+  const read = Date.now();
+  const found = [...folder, ...phone.map((p) => ({ ...p, id: `phone-${p.id}`, entries: readEntries(p.text) }))]
     .sort((a, b) => b.changedAt - a.changedAt)
-    .map((p) => toList(p.id, p.name, readEntries(p.text), p.songs, library, t));
+    .map((p) => toList(p.id, p.name, p.entries, p.songs, library, t));
   const names = new Set();
   const isNew = (p) => {
     const key = fold(p.name); // 여러 번 내보냈으면 가장 새것만
@@ -119,6 +135,7 @@ export const findPhonePlaylists = async (library, t) => {
     return true;
   };
   const usable = found.filter((p) => p.songs.length && isNew(p));
+  console.log('[phonePlaylists] read', read - start, 'ms, match', Date.now() - read, 'ms, lists', found.length);
   return [...usable, ...found.filter((p) => !p.songs.length && p.id.startsWith('folder-') && isNew(p))];
 };
 

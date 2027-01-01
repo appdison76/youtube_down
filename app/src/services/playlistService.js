@@ -60,7 +60,7 @@ export const getPlaylists = async () => {
       throw new Error('Database not initialized');
     }
     const playlists = await database.getAllAsync(
-      'SELECT playlist_id, playlist_name, created_at FROM playlists ORDER BY created_at DESC'
+      'SELECT playlist_id, playlist_name, created_at FROM playlists ORDER BY created_at DESC, rowid DESC'
     );
     return playlists;
   } catch (error) {
