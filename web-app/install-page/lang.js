@@ -2,16 +2,16 @@
 addLang({
 '이 노래 뭐지? | 멜로디스냅': ['What\'s that song? | Melody Snap', 'この曲、なに？ | Melody Snap', '这是什么歌？ | Melody Snap', '這是什麼歌？ | Melody Snap'],
 '또 놓치기 전에 깔아두세요. 누르면 10초쯤 듣고 제목이 떠요. 무료.': ['Get it before the next song slips away. Tap, let it listen for about 10 seconds, and see the title. Free.', '次の曲を逃す前に。タップして10秒ほど聴かせるだけで曲名がわかります。無料。', '别再错过好歌。点一下，听约 10 秒就能看到歌名。免费。', '別再錯過好歌。點一下，聽約 10 秒就能看到歌名。免費。'],
-'멜로디스냅 <span class="pro only-pro">PRO</span>': ['Melody Snap', 'Melody Snap', 'Melody Snap', 'Melody Snap'],
-'설치 없이 찾기': ['Use on the web', 'Webで使う', '免安装使用', '免安裝使用'],
+'멜로디스냅 <span class="pro only-pro">PRO</span>': ['Melody Snap <span class="pro only-pro">PRO</span>', 'Melody Snap <span class="pro only-pro">PRO</span>', 'Melody Snap <span class="pro only-pro">PRO</span>', 'Melody Snap <span class="pro only-pro">PRO</span>'],
+'설치 없이 찾기': ['Web version', 'Webで使う', '免安装使用', '免安裝使用'],
 '언어': ['Language', '言語', '语言', '語言'],
 '이 노래 뭐지?': ['What\'s that song?', 'この曲、なに？', '这是什么歌？', '這是什麼歌？'],
-'찾았으면,<br>바로 저장': ['One tap,<br>and you know', 'ワンタップで<br>すぐわかる', '点一下，<br>马上知道', '點一下，<br>馬上知道'],
-'노래도 영상도 <b>내 폰에 담으세요</b>': ['It listens for about 10 seconds and <b>gives you the title</b>', '10秒ほど聴かせるだけで<br><b>曲名がわかります</b>', '听约 10 秒，<b>歌名就出来</b>', '聽約 10 秒，<b>歌名就出來</b>'],
-'설치 간단, 바로 깔기': ['Get it on Google Play', 'Google Playで入手', '在 Google Play 下载', '在 Google Play 下載'],
-'Google Play · 무료': ['Free · Android', '無料 · Android', '免费 · 安卓', '免費 · Android'],
-'PRO 무료로 받기': ['Get the PRO version (APK)', 'PRO版を入手（APK）', '下载 PRO 版（APK）', '下載 PRO 版（APK）'],
-'안드로이드 · 약 #MB': ['Also saves songs and videos · free, about #MB', '曲や動画の保存もできます · 無料、約#MB', '还能保存歌曲和视频 · 免费，约 #MB', '還能儲存歌曲和影片 · 免費，約 #MB'],
+'찾았으면,<br>바로 저장': ['Found it?<br>Save it', '見つけたら、<br>すぐ保存', '找到了，<br>马上保存', '找到了，<br>馬上儲存'],
+'노래도 영상도 <b>내 폰에 담으세요</b>': ['Keep songs and videos <b>on your phone</b>', '曲も動画も<b>スマホに保存</b>', '歌曲和视频<b>都存进手机</b>', '歌曲和影片<b>都存進手機</b>'],
+'설치 간단, 바로 깔기': ['Easy install from the store', 'ストアからかんたんインストール', '从应用商店轻松安装', '從商店輕鬆安裝'],
+'Google Play · 무료': ['Google Play · Free', 'Google Play · 無料', 'Google Play · 免费', 'Google Play · 免費'],
+'PRO 무료로 받기': ['Get PRO for free', 'PROを無料で入手', '免费下载 PRO', '免費下載 PRO'],
+'안드로이드 · 약 #MB': ['Android · about #MB', 'Android · 約#MB', '安卓 · 约 #MB', 'Android · 約 #MB'],
 '설치가 막히면 <b>설정 → 이 앱 설치 허용</b>만 켜세요 <a href="#pro-help" id="helpLink">자세히</a>': ['PRO won\'t install? Turn on <b>Settings → Allow from this source</b> <a href="#pro-help" id="helpLink">Details</a>', 'PROがインストールできないときは<b>設定 → この提供元のアプリを許可</b>をオンに <a href="#pro-help" id="helpLink">詳しく</a>', 'PRO 无法安装时，请打开<b>设置 → 允许来自此来源的应用</b> <a href="#pro-help" id="helpLink">详情</a>', 'PRO 無法安裝時，請開啟<b>設定 → 允許這個來源的應用程式</b> <a href="#pro-help" id="helpLink">詳情</a>'],
 '지금 바로 찾기': ['Find a song now', '今すぐ探す', '马上识别', '馬上辨識'],
 '무료 · 아이폰은 설치 없이': ['Free · no install needed on iPhone', '無料 · iPhoneはインストール不要', '免费 · iPhone 无需安装', '免費 · iPhone 免安裝'],
@@ -39,7 +39,7 @@ addLang({
 '멜로디는 맴도는데, 제목을 모르니 검색도 못 하고': ['The tune is stuck in your head, but you can\'t search without a title', 'メロディは残っているのに、曲名がわからず検索もできない', '旋律还在脑海里，不知道歌名也没法搜', '旋律還在腦海裡，不知道歌名也沒辦法搜'],
 '<b>노래가 끝나면,<br>찾을 기회도 끝나요</b>': ['<b>When the song ends,<br>so does your chance</b>', '<b>曲が終わったら、<br>探すチャンスも終わり</b>', '<b>歌放完了，<br>机会也就没了</b>', '<b>歌放完了，<br>機會也就沒了</b>'],
 '지금 받아두기': ['Get it now', '今すぐ入手', '现在就下载', '現在就下載'],
-'PRO · 무료': ['Google Play · Free', 'Google Play · 無料', 'Google Play · 免费', 'Google Play · 免費'],
+'PRO · 무료': ['PRO · Free', 'PRO · 無料', 'PRO · 免费', 'PRO · 免費'],
 'PRO 설치가 막히면': ['If PRO won\'t install', 'PROがインストールできないとき', 'PRO 无法安装时', 'PRO 無法安裝時'],
 '방법 1: 자동 설정 (권장)': ['Option 1: follow the prompt (recommended)', '方法1：画面の案内に従う（おすすめ）', '方法 1：按提示操作（推荐）', '方法 1：依提示操作（建議）'],
 'APK 파일을 다운로드 후 열어보세요': ['Download the APK file and open it', 'APKファイルをダウンロードして開きます', '下载 APK 文件并打开', '下載 APK 檔案並開啟'],
@@ -63,26 +63,40 @@ addLang({
 '잠들 때 끄기: 시간을 정하거나 이 노래가 끝나면 저절로 꺼짐': ['Sleep timer: stop after a set time or when the song ends', 'スリープタイマー：時間指定、または曲の終わりで停止', '睡眠定时：到时间或本曲结束后自动停止', '睡眠定時：到時間或本曲結束後自動停止'],
 '개인정보처리방침': ['Privacy policy', 'プライバシーポリシー', '隐私政策', '隱私權政策'],
 '닫기': ['Close', '閉じる', '关闭', '關閉'],
+'10초 만에 찾고, 영상 보고, 찜까지': ['Find it, watch the video, save it', '10秒で見つけて、動画を見て、お気に入りに', '10 秒识别，看视频，还能收藏', '10 秒辨識，看影片，還能收藏'],
+'<strong>찾은 노래, 바로 내 폰에</strong>영상도 음악도 저장': ['<strong>Found it? It\'s on your phone</strong>Save the video or just the music', '<strong>見つけた曲を、すぐスマホに</strong>動画も音楽も保存', '<strong>找到的歌，马上存进手机</strong>视频和音乐都能保存', '<strong>找到的歌，馬上存進手機</strong>影片和音樂都能儲存'],
+'<strong>화면을 꺼도 계속</strong>다른 앱을 써도 끊기지 않아요': ['<strong>Keeps playing, screen off</strong>Even while you use other apps', '<strong>画面を消しても続く</strong>ほかのアプリを使っても止まりません', '<strong>关了屏幕也继续放</strong>用别的应用也不会断', '<strong>關了螢幕也繼續播</strong>用別的 App 也不會斷'],
+'<strong>영상은 보고, 귀로만 듣고</strong>줄줄이 보다가 소리만 들어도 돼요': ['<strong>Watch, or just listen</strong>Play videos in a row, or only the sound', '<strong>見るのも、聴くだけも</strong>続けて見ても、音だけでもOK', '<strong>可以看，也可以只听</strong>连着看，或者只听声音', '<strong>可以看，也可以只聽</strong>連著看，或只聽聲音'],
+'<strong>지금 듣고 싶은 것만</strong>길게 눌러 골라서 바로 듣기': ['<strong>Only what you want now</strong>Press and hold, pick, play', '<strong>今聴きたい曲だけ</strong>長押しで選んですぐ再生', '<strong>只听现在想听的</strong>长按选好，马上播放', '<strong>只聽現在想聽的</strong>長按選好，馬上播放'],
+'<strong>쓰던 재생목록 그대로</strong>삼성뮤직 목록, 다시 안 담아도 돼요': ['<strong>Bring your playlists along</strong>No need to build them again', '<strong>今までのプレイリストをそのまま</strong>作り直さなくて大丈夫', '<strong>原来的播放列表直接用</strong>不用重新添加', '<strong>原本的播放清單直接用</strong>不用重新加入'],
+'30초만 보면<br>바로 알아요': ['See it<br>in 30 seconds', '30秒見れば<br>すぐわかる', '看 30 秒<br>就明白', '看 30 秒<br>就明白'],
+'<strong>이 노래 뭐지?</strong>한 번이면 찾아요': ['<strong>What\'s that song?</strong>One tap, and you know', '<strong>この曲、なに？</strong>ワンタップですぐわかる', '<strong>这是什么歌？</strong>点一下马上知道', '<strong>這是什麼歌？</strong>點一下馬上知道'],
+'이 노래 뭐지? 한 번이면 찾아요 영상 재생': ['Play the video: What\'s that song?', '動画を再生：この曲、なに？', '播放视频：这是什么歌？', '播放影片：這是什麼歌？'],
+'멜로디스냅 영상 모음': ['Melody Snap video', 'Melody Snapの動画', 'Melody Snap 视频', 'Melody Snap 影片'],
+'사진과 영상 속 인물, 목소리는 AI로 만들었어요. <a href="https://www.youtube.com/@melodysnap-music" target="_blank" rel="noopener">유튜브에서 더 보기</a>': ['The people and voices in the pictures and video were made with AI.', '写真や動画の人物と声はAIで作りました。', '图片和视频中的人物和声音由 AI 制作。', '圖片和影片中的人物與聲音由 AI 製作。'],
 });
 (function () {
     if (LANG === 'ko') return;
     var each = function (s, f) { Array.prototype.forEach.call(document.querySelectorAll(s), f); };
-    var gone = function (s) { each(s, function (e) { e.remove(); }); };
     // 바뀐 점 목록은 번역해 둔 것만, 영상과 설치 안내는 한국어로만 된 것을 뺀다
     each('#changes li', function (li) { if (T(li.innerHTML) === li.innerHTML) li.remove(); });
-    gone('.only-ko, .ads-section, .or');
-    // 화면 그림은 스토어에 올린 그 나라 말 그림으로
-    document.querySelector('#app-shots').innerHTML = [1, 2, 3, 5].map(function (n) {
-        return '<figure><img src="screenshots/' + LANG + '/' + n + '.webp?v=1" width="540" height="960" loading="lazy" alt="Melody Snap ' + n + '"></figure>';
-    }).join('');
-    // 외국에서는 스토어 앱을 먼저 권한다. 아이폰은 아래에서 웹버전으로 바뀐다
-    var play = document.getElementById('downloadBtnPlay'), pro = document.getElementById('downloadBtnPro');
-    play.parentNode.insertBefore(play, pro);
-    play.className = 'btn btn-main go-free';
-    pro.className = 'btn btn-line go-pro';
-    play.href += '&hl=' + LANG;
-    each('.push .go-pro, .bar .go-pro', function (a) {
-        a.href = play.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'btn btn-main go-store'; a.removeAttribute('download'); a.removeAttribute('type');
-        if (!a.children.length) a.textContent = '설치 간단, 바로 깔기';
-    });
+    // 나라별 소개 영상(유튜브 번호). 번호가 있는 나라는 그 영상 하나만 보여 주고, 없으면 영상 칸을 뺀다
+    var FILM = { 'en': 'hqe0NPSlZ94', 'ja': 'iW-YMJevXZc', 'zh-CN': 'TIFFKqarC7I', 'zh-TW': 'wHyDrtJAwS0' }[LANG], film = document.querySelector('.film');
+    if (FILM && film) {
+        film.closest('section').classList.remove('only-ko');
+        film.href = 'https://www.youtube.com/shorts/' + FILM;
+        film.setAttribute('data-v', FILM);
+        film.firstElementChild.src = 'screenshots/' + LANG + '/v-main.webp?v=1';
+        each('.film', function (e) { if (e !== film) e.closest('figure').remove(); });
+    }
+    each('.only-ko, .ads-section', function (e) { e.remove(); });
+    // 모양은 한국어 페이지 그대로, 화면 그림만 그 나라 말로
+    each('#app-shots img', function (m) { m.src = m.getAttribute('src').replace('screenshots/', 'screenshots/' + LANG + '/'); m.alt = ''; });
+    // 아이폰에는 저장하는 앱이 없어 찾기만 말한다
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+        var n = ['en', 'ja', 'zh-CN', 'zh-TW'].indexOf(LANG), h1 = document.querySelector('h1');
+        h1.innerHTML = ['One tap,<br>and you know', 'ワンタップで<br>すぐわかる', '点一下，<br>马上知道', '點一下，<br>馬上知道'][n];
+        h1.nextElementSibling.innerHTML = ['It listens for about 10 seconds and <b>gives you the title</b>', '10秒ほど聴かせるだけで<br><b>曲名がわかります</b>', '听约 10 秒，<b>歌名就出来</b>', '聽約 10 秒，<b>歌名就出來</b>'][n];
+    }
+    document.getElementById('downloadBtnPlay').href += '&hl=' + LANG;
 })();

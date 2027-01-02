@@ -287,7 +287,7 @@
         <a href="https://mediacommercelab.com/privacy/melodysnap-pro/">개인정보처리방침</a>
     </footer>
     <div class="bar" id="bar"><a href="https://github.com/appdison76/youtube_down/releases/download/1.4.17/MelodySnap-1.4.17-50.apk" class="btn btn-main go-pro" download="MelodySnap-1.4.17-50.apk" type="application/vnd.android.package-archive">PRO 무료로 받기</a><a href="../index.html" class="btn btn-main go-web" hidden style="display:none">지금 바로 찾기</a></div>
-    <script src="lang.js?v=1"></script>
+    <script src="lang.js?v=2"></script>
     <script>translatePage();</script>
     <script>
         (function () {
@@ -297,7 +297,7 @@
                 each('.go-free', function (a) { a.href = '../index.html'; a.removeAttribute('target'); a.innerHTML = T('지금 바로 찾기') + '<small>' + T('무료 · 아이폰은 설치 없이') + '</small>'; });
                 each('.go-web', function (a) { a.hidden = false; a.style.display = ''; });
                 each('.go-free', function (a) { a.className = 'btn btn-main go-free'; });
-                each('.go-pro, .only-pro, .go-store', function (a) { a.hidden = true; a.style.display = 'none'; });
+                each('.go-pro, .only-pro', function (a) { a.hidden = true; a.style.display = 'none'; });
             }
             // 인스타그램·페이스북·스레드 안의 브라우저는 스토어 이동과 파일 저장이 막혀, 안드로이드에서는 스토어 앱과 크롬을 바로 연다
             if (/Android/.test(ua) && /Instagram|FBAN|FBAV|Barcelona/.test(ua)) {
@@ -309,7 +309,7 @@
                         a.href = 'intent://' + link(u) + ';package=' + app + ';S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
                     };
                 };
-                each('.go-free, .go-store', openWith(function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending'));
+                each('.go-free', openWith(function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending'));
                 each('.go-pro', openWith(function (u) { return u.replace('https://', '') + '#Intent;scheme=https'; }, 'com.android.chrome'));
             }
             document.getElementById('helpLink').addEventListener('click', function () { document.getElementById('pro-help').open = true; });
