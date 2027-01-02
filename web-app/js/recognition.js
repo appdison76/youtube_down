@@ -16,9 +16,9 @@ function setListenState(state, title, hint) {
     if (title) listenTitle.textContent = title;
     if (hint) listenHint.textContent = hint;
     recognitionBtn.disabled = state === 'finding';
-    recognitionBtn.setAttribute('aria-label', state === 'listening' ? '지금까지 들은 소리로 찾기' : '노래 듣기 시작');
+    recognitionBtn.setAttribute('aria-label', state === 'listening' ? T('지금까지 들은 소리로 찾기') : T('노래 듣기 시작'));
 }
-const showListenHome = () => setListenState('idle', '눌러서 노래 찾기', '주변에서 나오는 음악을 10초쯤 들어요');
+const showListenHome = () => setListenState('idle', T('눌러서 노래 찾기'), T('주변에서 나오는 음악을 10초쯤 들어요'));
 const showListenError = (title, hint) => setListenState('error', title, hint);
 
 recognitionBtn.addEventListener('click', () => {
@@ -60,11 +60,11 @@ function pickMimeType() {
 
 async function startListening() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-        showListenError('여기서는 들을 수 없어요', window.isSecureContext ? '크롬이나 Safari에서 열어 주세요' : 'https 주소로 접속해 주세요');
+        showListenError(T('여기서는 들을 수 없어요'), window.isSecureContext ? T('크롬이나 Safari에서 열어 주세요') : T('https 주소로 접속해 주세요'));
         return;
     }
     const s = session = { chunks: [] };
-    listenHint.textContent = '마이크를 켜고 있어요';
+    listenHint.textContent = T('마이크를 켜고 있어요');
     try {
         // 통화용 보정(에코·소음 제거)은 음악 소리를 망가뜨리므로 끈다
         s.stream = await navigator.mediaDevices.getUserMedia({
@@ -82,17 +82,17 @@ async function startListening() {
         if (session !== s) return;
         session = null;
         if (e.name === 'NotAllowedError' || e.name === 'SecurityError') {
-            showListenError('마이크를 켜 주세요', '마이크를 허용한 뒤 버튼을 다시 눌러 주세요');
+            showListenError(T('마이크를 켜 주세요'), T('마이크를 허용한 뒤 버튼을 다시 눌러 주세요'));
             micHelpBtn.hidden = false;
         } else if (e.name === 'NotFoundError') {
-            showListenError('마이크를 찾지 못했어요', '마이크가 연결되어 있는지 확인해 주세요');
+            showListenError(T('마이크를 찾지 못했어요'), T('마이크가 연결되어 있는지 확인해 주세요'));
         } else {
-            showListenError('마이크를 켤 수 없어요', '다른 앱이 마이크를 쓰고 있다면 끄고 다시 눌러 주세요');
+            showListenError(T('마이크를 켤 수 없어요'), T('다른 앱이 마이크를 쓰고 있다면 끄고 다시 눌러 주세요'));
         }
         return;
     }
     countFind('start');
-    setListenState('listening', '듣고 있어요', '소리가 나는 쪽으로 휴대폰을 가까이 대 주세요');
+    setListenState('listening', T('듣고 있어요'), T('소리가 나는 쪽으로 휴대폰을 가까이 대 주세요'));
     const endAt = Date.now() + LISTEN_SECONDS * 1000;
     const tick = () => {
         const left = Math.ceil((endAt - Date.now()) / 1000);
@@ -128,7 +128,7 @@ async function toWav(blob) {
 }
 
 async function identify(s) {
-    setListenState('finding', '찾고 있어요', '어떤 노래인지 알아보는 중이에요');
+    setListenState('finding', T('찾고 있어요'), T('어떤 노래인지 알아보는 중이에요'));
     try {
         const recorded = new Blob(s.chunks, { type: s.recorder.mimeType || 'audio/webm' });
         const audio = await toWav(recorded).catch(e => { console.warn('[듣기] WAV 변환 실패, 원본 전송:', e); return recorded; });
@@ -143,7 +143,7 @@ async function identify(s) {
         session = null;
         countFind('ok');
         const first = videos[0];
-        currentSong = { title: song.title || '제목 없음', artist: song.artist || '', album: song.album || '', thumbnail: first ? first.thumbnail : '', videoId: first ? first.id : '', url: first ? first.url : '' };
+        currentSong = { title: song.title || T('제목 없음'), artist: song.artist || '', album: song.album || '', thumbnail: first ? first.thumbnail : '', videoId: first ? first.id : '', url: first ? first.url : '' };
         addHistory(currentSong).catch(e => console.error('[듣기] 기록 저장 실패:', e));
         await showResult(currentSong, videos);
     } catch (e) {
@@ -151,8 +151,8 @@ async function identify(s) {
         if (session !== s) return;
         session = null;
         countFind('fail');
-        if (/404/.test(e.message)) showListenError('노래를 찾지 못했어요', '소리를 조금 더 키우고 다시 눌러 주세요');
-        else showListenError('연결이 잘 안 돼요', '잠시 뒤 버튼을 다시 눌러 주세요');
+        if (/404/.test(e.message)) showListenError(T('노래를 찾지 못했어요'), T('소리를 조금 더 키우고 다시 눌러 주세요'));
+        else showListenError(T('연결이 잘 안 돼요'), T('잠시 뒤 버튼을 다시 눌러 주세요'));
     }
 }
 
@@ -166,7 +166,7 @@ async function showResult(song, videos) {
         videoCache.set(first.id, first);
         const saved = await hasItem(first.id).catch(() => false);
         $('result-actions').innerHTML =
-            `<a class="btn btn-main" href="${esc(first.url)}" target="_blank" rel="noopener" data-act="play" data-id="${esc(first.id)}">${icon('play')}YouTube에서 듣기</a>${heartHtml(first.id, saved)}${saveButtonsHtml(first.id)}`;
+            `<a class="btn btn-main" href="${esc(first.url)}" target="_blank" rel="noopener" data-act="play" data-id="${esc(first.id)}">${icon('play')}${T('YouTube에서 듣기')}</a>${heartHtml(first.id, saved)}${saveButtonsHtml(first.id)}`;
     } else {
         $('result-actions').innerHTML = '';
     }
@@ -180,10 +180,10 @@ async function showResult(song, videos) {
 
 function openMicHelp() {
     const steps = isIOS
-        ? ['주소창 옆의 메뉴 버튼(가가 또는 ⋯)을 눌러요', '웹사이트 설정을 열어요', '마이크를 ‘허용’으로 바꿔요', '이 화면으로 돌아와 버튼을 다시 눌러요']
+        ? [T('주소창 옆의 메뉴 버튼(가가 또는 ⋯)을 눌러요'), T('웹사이트 설정을 열어요'), T('마이크를 ‘허용’으로 바꿔요'), T('이 화면으로 돌아와 버튼을 다시 눌러요')]
         : /Android/i.test(navigator.userAgent)
-            ? ['주소창 왼쪽 아이콘이나 메뉴(⋮)를 눌러요', '권한 또는 사이트 설정을 열어요', '마이크를 ‘허용’으로 바꿔요', '이 화면으로 돌아와 버튼을 다시 눌러요']
-            : ['주소창 왼쪽의 사이트 정보 아이콘을 눌러요', '마이크를 ‘허용’으로 바꿔요', '페이지를 새로고침해요'];
+            ? [T('주소창 왼쪽 아이콘이나 메뉴(⋮)를 눌러요'), T('권한 또는 사이트 설정을 열어요'), T('마이크를 ‘허용’으로 바꿔요'), T('이 화면으로 돌아와 버튼을 다시 눌러요')]
+            : [T('주소창 왼쪽의 사이트 정보 아이콘을 눌러요'), T('마이크를 ‘허용’으로 바꿔요'), T('페이지를 새로고침해요')];
     $('mic-steps').innerHTML = steps.map(t => `<li>${t}</li>`).join('');
     $('mic-dialog').showModal();
 }

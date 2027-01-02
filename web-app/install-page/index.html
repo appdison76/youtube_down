@@ -25,10 +25,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+    <script src="../js/i18n.js?v=20"></script>
     <style>
         :root { color-scheme: dark; --bg: #090911; --card: #15151F; --line: #2B2B3D; --accent: #B794FF; --text: #F6F5FB; --sub: #A5A4BA; --grad: linear-gradient(100deg, #7C35EE, #3565F0); --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='100' viewBox='0 0 240 100'%3E%3Crect x='2' y='28' width='2.4' height='44' rx='1.2' fill='%23a06bff'/%3E%3Crect x='10' y='25' width='2.4' height='50' rx='1.2' fill='%235c8cff'/%3E%3Crect x='18' y='24' width='2.4' height='53' rx='1.2' fill='%235c8cff'/%3E%3Crect x='26' y='20' width='2.4' height='61' rx='1.2' fill='%23a06bff'/%3E%3Crect x='34' y='25' width='2.4' height='50' rx='1.2' fill='%235c8cff'/%3E%3Crect x='42' y='20' width='2.4' height='60' rx='1.2' fill='%235c8cff'/%3E%3Crect x='50' y='44' width='2.4' height='12' rx='1.2' fill='%23a06bff'/%3E%3Crect x='58' y='32' width='2.4' height='35' rx='1.2' fill='%235c8cff'/%3E%3Crect x='66' y='20' width='2.4' height='61' rx='1.2' fill='%235c8cff'/%3E%3Crect x='74' y='27' width='2.4' height='45' rx='1.2' fill='%23a06bff'/%3E%3Crect x='82' y='21' width='2.4' height='59' rx='1.2' fill='%235c8cff'/%3E%3Crect x='90' y='42' width='2.4' height='16' rx='1.2' fill='%235c8cff'/%3E%3Crect x='98' y='32' width='2.4' height='35' rx='1.2' fill='%23a06bff'/%3E%3Crect x='106' y='38' width='2.4' height='23' rx='1.2' fill='%235c8cff'/%3E%3Crect x='114' y='30' width='2.4' height='39' rx='1.2' fill='%235c8cff'/%3E%3Crect x='122' y='30' width='2.4' height='41' rx='1.2' fill='%23a06bff'/%3E%3Crect x='130' y='45' width='2.4' height='11' rx='1.2' fill='%235c8cff'/%3E%3Crect x='138' y='39' width='2.4' height='22' rx='1.2' fill='%235c8cff'/%3E%3Crect x='146' y='37' width='2.4' height='25' rx='1.2' fill='%23a06bff'/%3E%3Crect x='154' y='20' width='2.4' height='59' rx='1.2' fill='%235c8cff'/%3E%3Crect x='162' y='24' width='2.4' height='51' rx='1.2' fill='%235c8cff'/%3E%3Crect x='170' y='41' width='2.4' height='19' rx='1.2' fill='%23a06bff'/%3E%3Crect x='178' y='23' width='2.4' height='53' rx='1.2' fill='%235c8cff'/%3E%3Crect x='186' y='41' width='2.4' height='17' rx='1.2' fill='%235c8cff'/%3E%3Crect x='194' y='28' width='2.4' height='43' rx='1.2' fill='%23a06bff'/%3E%3Crect x='202' y='42' width='2.4' height='17' rx='1.2' fill='%235c8cff'/%3E%3Crect x='210' y='45' width='2.4' height='10' rx='1.2' fill='%235c8cff'/%3E%3Crect x='218' y='21' width='2.4' height='57' rx='1.2' fill='%23a06bff'/%3E%3Crect x='226' y='39' width='2.4' height='21' rx='1.2' fill='%235c8cff'/%3E%3Crect x='234' y='39' width='2.4' height='22' rx='1.2' fill='%235c8cff'/%3E%3C/svg%3E"); }
         * { margin: 0; padding: 0; box-sizing: border-box; min-width: 0; }
         body { background: radial-gradient(120% 620px at 50% 60px, #1D1240 0, #0D0B1C 55%, #090911 100%) no-repeat var(--bg); color: var(--text); font: 16px/1.6 'IBM Plex Sans KR', -apple-system, 'Noto Sans KR', sans-serif; word-break: keep-all; overflow-wrap: anywhere; overflow-x: clip; }
+        :lang(ja) body, :lang(zh) body { word-break: normal; }
         img { display: block; max-width: 100%; height: auto; }
         ul, ol { list-style: none; }
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -42,6 +44,8 @@
         header b { font-size: 19px; }
         header a { display: flex; align-items: center; min-height: 44px; color: var(--accent); font-size: 15px; font-weight: 600; text-decoration: none; }
         .pro { display: inline-block; padding: 3px 9px; border-radius: 8px; background: var(--grad); color: #fff; font-size: .5em; font-weight: 700; letter-spacing: 0; vertical-align: middle; }
+        .lang { min-height: 44px; max-width: 108px; margin-left: auto; margin-right: 12px; padding: 0 4px; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: 14px; }
+        .lang option { background: var(--card); color: var(--text); }
         header .pro { font-size: 12px; }
 
         .hero { border: 0; padding-top: 12px; text-align: center; }
@@ -132,7 +136,7 @@
 <body>
     <button type="button" id="kakao-bar" hidden onclick="openOutside()" style="width:calc(100% - 32px);max-width:640px;margin:12px auto;padding:12px 16px;border:0;border-radius:16px;background:#FEE500;color:#191600;font:inherit;font-size:14px;line-height:1.5;cursor:pointer">카카오톡에서는 설치 파일이 안 받아질 수 있어요<br><b>눌러서 다른 브라우저로 열기</b></button>
     <script>if (window.IN_KAKAO) { var kb = document.getElementById('kakao-bar'); kb.hidden = false; kb.style.display = 'block'; }</script>
-    <header class="in"><b>멜로디스냅 <span class="pro only-pro">PRO</span></b><a href="../index.html">설치 없이 찾기</a></header>
+    <header class="in"><b>멜로디스냅 <span class="pro only-pro">PRO</span></b><select id="lang-select" class="lang" aria-label="언어"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option></select><a href="../index.html">설치 없이 찾기</a></header>
 
     <main>
         <section class="hero"><div class="in">
@@ -151,7 +155,7 @@
 
         <section class="only-pro">
             <div class="in"><h2 class="big">찾고, 담고, 듣고<br>이거 하나로 끝</h2></div>
-            <div class="shots" tabindex="0" aria-label="PRO 앱 화면 모음">
+            <div class="shots" id="app-shots" tabindex="0" aria-label="PRO 앱 화면 모음">
                 <figure><img src="screenshots/save.webp?v=1413" width="540" height="1200" loading="lazy" alt="저장 화면"><figcaption><strong>찾은 노래, 바로 내 폰에</strong>영상도 음악도 저장</figcaption></figure>
                 <figure><img src="screenshots/play.webp?v=1413" width="540" height="1200" loading="lazy" alt="큰 재생 화면"><figcaption><strong>화면을 꺼도 계속</strong>다른 앱을 써도 끊기지 않아요</figcaption></figure>
                 <figure><img src="screenshots/videos.webp?v=1413" width="540" height="1200" loading="lazy" alt="영상 모두 보기 화면"><figcaption><strong>영상은 보고, 귀로만 듣고</strong>줄줄이 보다가 소리만 들어도 돼요</figcaption></figure>
@@ -168,7 +172,7 @@
             </ul></div>
         </section>
 
-        <section>
+        <section class="only-ko">
             <div class="in"><h2 class="big">30초만 보면<br>바로 알아요</h2></div>
             <div class="shots" tabindex="0" aria-label="멜로디스냅 영상 모음">
                 <figure><a class="film" href="https://www.youtube.com/shorts/Qie-gonpdB8" data-v="Qie-gonpdB8" target="_blank" rel="noopener" aria-label="이 노래 뭐지? 한 번이면 찾아요 영상 재생"><img src="screenshots/v-main.webp?v=1413" width="540" height="960" loading="lazy" alt=""></a><figcaption><strong>이 노래 뭐지?</strong>한 번이면 찾아요</figcaption></figure>
@@ -202,15 +206,15 @@
                 <div><h3>방법 2: 수동 설정</h3><ul>
                     <li><strong>최신 안드로이드 (14+):</strong> 설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단 해제</li>
                     <li><strong>안드로이드 8.0~13:</strong> 설정 → 앱 → Chrome(또는 사용한 브라우저) → 이 앱 설치 허용</li>
-                    <li><strong>삼성 갤럭시:</strong> 설정 → 바이오메트릭 및 보안 → 알 수 없는 앱 설치 → Chrome 선택 → 허용</li>
-                    <li><strong>구글 픽셀:</strong> 설정 → 보안 → 알 수 없는 앱 설치 → Chrome 선택 → 허용</li>
-                    <li><strong>샤오미:</strong> 설정 → 앱 → 권한 → 알 수 없는 소스 설치 → Chrome 허용</li>
-                    <li><strong>LG:</strong> 설정 → 보안 → 알 수 없는 소스 설치 허용</li>
+                    <li class="only-ko"><strong>삼성 갤럭시:</strong> 설정 → 바이오메트릭 및 보안 → 알 수 없는 앱 설치 → Chrome 선택 → 허용</li>
+                    <li class="only-ko"><strong>구글 픽셀:</strong> 설정 → 보안 → 알 수 없는 앱 설치 → Chrome 선택 → 허용</li>
+                    <li class="only-ko"><strong>샤오미:</strong> 설정 → 앱 → 권한 → 알 수 없는 소스 설치 → Chrome 허용</li>
+                    <li class="only-ko"><strong>LG:</strong> 설정 → 보안 → 알 수 없는 소스 설치 허용</li>
                 </ul></div>
             </div>
             <p class="info">파일이 크니 다운로드가 <strong>완전히 끝날 때까지</strong> 기다려주세요.</p></div></details>
-            <details><summary>예전 PRO를 쓰고 있었다면</summary><div><p class="notice"><strong>예전 PRO를 쓰고 계셨던 분만:</strong> 새 버전 설치 후 예전 앱을 <strong>한 번만</strong> 삭제해 주세요. (설정 → 앱 → 예전 Melody Snap PRO → 제거) 처음 설치하시는 분은 무시하셔도 됩니다.</p></div></details>
-            <details><summary>PRO 1.4.17에서 바뀐 점</summary><div><ul class="list">
+            <details class="only-ko"><summary>예전 PRO를 쓰고 있었다면</summary><div><p class="notice"><strong>예전 PRO를 쓰고 계셨던 분만:</strong> 새 버전 설치 후 예전 앱을 <strong>한 번만</strong> 삭제해 주세요. (설정 → 앱 → 예전 Melody Snap PRO → 제거) 처음 설치하시는 분은 무시하셔도 됩니다.</p></div></details>
+            <details><summary>PRO 1.4.17에서 바뀐 점</summary><div><ul class="list" id="changes">
                 <li>찜하면서 새로 만든 그룹이 찜 화면에 바로 보임</li>
                 <li>앱 언어를 바꿔도 이미 가져온 찜 목록이 새 목록으로 보이지 않음</li>
                 <li>노래와 재생목록이 아주 많아도 재생목록 가져오기가 멈추지 않음</li>
@@ -262,17 +266,17 @@
             <p class="ads-disclaimer">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
             <!-- PC용 배너 -->
             <div class="coupang-banner-pc" style="display: none;">
-                <script src="https://ads-partners.coupang.com/g.js"></script>
+                <script>if (LANG === 'ko') document.write('<script src="https://ads-partners.coupang.com/g.js"><\/script>');</script>
                 <script>
-                    new PartnersCoupang.G({"id":955663,"template":"carousel","trackingCode":"AF3962095","width":"680","height":"140","tsource":""});
+                    if (window.PartnersCoupang) new PartnersCoupang.G({"id":955663,"template":"carousel","trackingCode":"AF3962095","width":"680","height":"140","tsource":""});
                 </script>
             </div>
             
             <!-- 모바일용 배너 -->
             <div class="coupang-banner-mobile" style="display: none;">
-                <script src="https://ads-partners.coupang.com/g.js"></script>
+                <script>if (LANG === 'ko') document.write('<script src="https://ads-partners.coupang.com/g.js"><\/script>');</script>
                 <script>
-                    new PartnersCoupang.G({"id":956091,"template":"carousel","trackingCode":"AF3962095","width":"320","height":"140","tsource":""});
+                    if (window.PartnersCoupang) new PartnersCoupang.G({"id":956091,"template":"carousel","trackingCode":"AF3962095","width":"320","height":"140","tsource":""});
                 </script>
             </div>
         </section>
@@ -283,15 +287,17 @@
         <a href="https://mediacommercelab.com/privacy/melodysnap-pro/">개인정보처리방침</a>
     </footer>
     <div class="bar" id="bar"><a href="https://github.com/appdison76/youtube_down/releases/download/1.4.17/MelodySnap-1.4.17-50.apk" class="btn btn-main go-pro" download="MelodySnap-1.4.17-50.apk" type="application/vnd.android.package-archive">PRO 무료로 받기</a><a href="../index.html" class="btn btn-main go-web" hidden style="display:none">지금 바로 찾기</a></div>
+    <script src="lang.js?v=1"></script>
+    <script>translatePage();</script>
     <script>
         (function () {
             var ua = navigator.userAgent, each = function (s, f) { Array.prototype.forEach.call(document.querySelectorAll(s), f); };
             // 아이폰은 앱이 없어 웹버전으로 보낸다
             if (/iPhone|iPad|iPod/.test(ua)) {
-                each('.go-free', function (a) { a.href = '../index.html'; a.removeAttribute('target'); a.innerHTML = '지금 바로 찾기<small>무료 · 아이폰은 설치 없이</small>'; });
+                each('.go-free', function (a) { a.href = '../index.html'; a.removeAttribute('target'); a.innerHTML = T('지금 바로 찾기') + '<small>' + T('무료 · 아이폰은 설치 없이') + '</small>'; });
                 each('.go-web', function (a) { a.hidden = false; a.style.display = ''; });
                 each('.go-free', function (a) { a.className = 'btn btn-main go-free'; });
-                each('.go-pro, .only-pro', function (a) { a.hidden = true; a.style.display = 'none'; });
+                each('.go-pro, .only-pro, .go-store', function (a) { a.hidden = true; a.style.display = 'none'; });
             }
             // 인스타그램·페이스북·스레드 안의 브라우저는 스토어 이동과 파일 저장이 막혀, 안드로이드에서는 스토어 앱과 크롬을 바로 연다
             if (/Android/.test(ua) && /Instagram|FBAN|FBAV|Barcelona/.test(ua)) {
@@ -303,7 +309,7 @@
                         a.href = 'intent://' + link(u) + ';package=' + app + ';S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
                     };
                 };
-                each('.go-free', openWith(function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending'));
+                each('.go-free, .go-store', openWith(function (u) { return 'details' + new URL(u).search + '#Intent;scheme=market'; }, 'com.android.vending'));
                 each('.go-pro', openWith(function (u) { return u.replace('https://', '') + '#Intent;scheme=https'; }, 'com.android.chrome'));
             }
             document.getElementById('helpLink').addEventListener('click', function () { document.getElementById('pro-help').open = true; });

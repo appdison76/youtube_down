@@ -71,11 +71,11 @@ $('paste-btn').addEventListener('click', async () => {
     let text = '';
     try { text = await navigator.clipboard.readText(); } catch (e) {
         searchInput.focus();
-        toast('입력칸을 길게 눌러 붙여넣어 주세요');
+        toast(T('입력칸을 길게 눌러 붙여넣어 주세요'));
         return;
     }
     if (parseYoutubeId(text)) runSearch(text);
-    else toast('복사한 YouTube 링크가 없어요');
+    else toast(T('복사한 YouTube 링크가 없어요'));
 });
 
 let searchSeq = 0;
@@ -99,7 +99,7 @@ $('recent-chips').addEventListener('click', (e) => {
 $('recent-clear').addEventListener('click', () => { setRecentSearches([]); showSearchHome(); });
 
 const formatSize = (n) => typeof n === 'number' && n > 0
-    ? '약 ' + (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB') : '';
+    ? T('약') + ' ' + (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB') : '';
 
 async function runSearch(text) {
     const q = (text || '').trim();
@@ -113,7 +113,7 @@ async function runSearch(text) {
     hideSuggestions();
     $('search-home').hidden = true;
     const say = (t) => { searchResults.innerHTML = `<p class="empty">${t}</p>`; };
-    say(videoId ? '영상을 불러오고 있어요' : '찾고 있어요');
+    say(videoId ? T('영상을 불러오고 있어요') : T('찾고 있어요'));
     try {
         let videos;
         if (videoId) {
@@ -124,7 +124,7 @@ async function runSearch(text) {
             videos = ((await searchYouTube(q)).items || []).map(toVideo).filter(Boolean);
         }
         if (seq !== searchSeq) return;
-        if (!videos.length) { say('찾은 영상이 없어요. 다른 말로 찾아보세요.'); return; }
+        if (!videos.length) { say(T('찾은 영상이 없어요. 다른 말로 찾아보세요.')); return; }
         const list = document.createElement('div');
         list.className = 'rows';
         await renderVideos(list, videos);
@@ -132,8 +132,8 @@ async function runSearch(text) {
     } catch (e) {
         console.error('[찾기] 실패:', e);
         if (seq !== searchSeq) return;
-        if (/429/.test(e.message)) say('오늘 검색할 수 있는 횟수를 다 썼어요. YouTube 링크를 붙여넣으면 계속 찾을 수 있어요.');
-        else say(videoId ? '영상을 불러오지 못했어요. 링크를 확인하고 다시 해 주세요.' : '찾지 못했어요. 잠시 뒤 다시 해 주세요.');
+        if (/429/.test(e.message)) say(T('오늘 검색할 수 있는 횟수를 다 썼어요. YouTube 링크를 붙여넣으면 계속 찾을 수 있어요.'));
+        else say(videoId ? T('영상을 불러오지 못했어요. 링크를 확인하고 다시 해 주세요.') : T('찾지 못했어요. 잠시 뒤 다시 해 주세요.'));
     }
 }
 

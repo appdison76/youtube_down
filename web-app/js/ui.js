@@ -61,11 +61,11 @@ const thumbHtml = (src) => src
     : `<span class="row-thumb row-thumb-empty">${icon('play')}</span>`;
 
 const saveButtonsHtml = (id) => window.__FROM_APP__ ? '' :
-    `<div class="row-saves"><button type="button" class="save-btn" data-act="video" data-id="${esc(id)}">${icon('download')}영상</button>` +
-    `<button type="button" class="save-btn" data-act="audio" data-id="${esc(id)}">${icon('download')}음악</button></div>`;
+    `<div class="row-saves"><button type="button" class="save-btn" data-act="video" data-id="${esc(id)}">${icon('download')}${T('영상')}</button>` +
+    `<button type="button" class="save-btn" data-act="audio" data-id="${esc(id)}">${icon('download')}${T('음악')}</button></div>`;
 
 function heartHtml(id, on) {
-    return `<button type="button" class="icon-btn heart${on ? ' is-on' : ''}" data-act="heart" data-id="${esc(id)}" aria-pressed="${on}" aria-label="보관함에 담기">${icon('heart')}</button>`;
+    return `<button type="button" class="icon-btn heart${on ? ' is-on' : ''}" data-act="heart" data-id="${esc(id)}" aria-pressed="${on}" aria-label="${T('보관함에 담기')}">${icon('heart')}</button>`;
 }
 
 /** 영상 목록 그리기. grouping: 보관함에서 그룹 버튼 표시 */
@@ -79,7 +79,7 @@ async function renderVideos(el, videos, { grouping = false } = {}) {
                 <span class="row-text"><span class="row-title">${esc(v.title)}</span><span class="row-sub">${esc([v.author, v.sizeText].filter(Boolean).join(' · '))}</span></span>
             </a>
             ${saveButtonsHtml(v.id)}
-            <div class="row-actions">${grouping ? `<button type="button" class="icon-btn" data-act="group" data-id="${esc(v.id)}" aria-label="그룹에 넣기">${icon('folder')}</button>` : ''}${heartHtml(v.id, saved.has(v.id))}</div>
+            <div class="row-actions">${grouping ? `<button type="button" class="icon-btn" data-act="group" data-id="${esc(v.id)}" aria-label="${T('그룹에 넣기')}">${icon('folder')}</button>` : ''}${heartHtml(v.id, saved.has(v.id))}</div>
         </div>`;
     }).join('');
 }
@@ -97,19 +97,19 @@ async function toggleSaved(id) {
         const before = await getItem(id);
         if (before) {
             await removeItem(id);
-            toast('보관함에서 뺐어요', '되돌리기', async () => { await addItem(before); syncHearts(id, true); document.dispatchEvent(new Event('librarychange')); });
+            toast(T('보관함에서 뺐어요'), T('되돌리기'), async () => { await addItem(before); syncHearts(id, true); document.dispatchEvent(new Event('librarychange')); });
         } else {
             const v = videoCache.get(id);
             if (!v) return;
             await addItem({ id, title: v.title, author: v.author, thumbnail: v.thumbnail, url: v.url, type: 'favorite' });
             noteUse('fav');
-            toast('보관함에 담았어요');
+            toast(T('보관함에 담았어요'));
         }
         syncHearts(id, !before);
         document.dispatchEvent(new Event('librarychange'));
     } catch (e) {
         console.error(e);
-        toast('보관함을 저장하지 못했어요');
+        toast(T('보관함을 저장하지 못했어요'));
     }
 }
 
@@ -146,23 +146,23 @@ async function saveMedia(kind, id) {
     if (!v) return;
     if (window.IN_APP) {
         $('save-title').textContent = v.title || '';
-        showSavePanel('error', `${window.IN_APP}에서는 저장이 안 돼요`, [['다른 브라우저로 열기', window.openOutside], ['닫기', closeSavePanel]]);
+        showSavePanel('error', T('{0}에서는 저장이 안 돼요', T(window.IN_APP)), [[T('다른 브라우저로 열기'), window.openOutside], [T('닫기'), closeSavePanel]]);
         return;
     }
-    if (saving) { toast('지금 받는 파일이 끝나면 다시 눌러 주세요'); return; }
-    const label = kind === 'video' ? '영상' : '음악';
+    if (saving) { toast(T('지금 받는 파일이 끝나면 다시 눌러 주세요')); return; }
+    const label = kind === 'video' ? T('영상') : T('음악');
     const job = saving = new AbortController();
     const startedAt = Date.now();
     let received = 0;
-    const cancel = [['취소', () => job.abort()]];
+    const cancel = [[T('취소'), () => job.abort()]];
     $('save-title').textContent = v.title || label;
     const update = () => {
         const sec = Math.floor((Date.now() - startedAt) / 1000);
         $('save-status').textContent = received
-            ? `${label} 받는 중 · ${(received / 1048576).toFixed(1)}MB`
-            : `${label} 준비 중 · ${sec}초${sec >= 20 ? ' · 긴 영상은 오래 걸려요' : ''}`;
+            ? T('{0} 받는 중 · {1}MB', label, (received / 1048576).toFixed(1))
+            : T('{0} 준비 중 · {1}초', label, sec) + (sec >= 20 ? ' ' + T('· 긴 영상은 오래 걸려요') : '');
     };
-    showSavePanel('busy', `${label} 준비 중`, cancel);
+    showSavePanel('busy', T('{0} 준비 중', label), cancel);
     const timer = setInterval(update, 500);
     try {
         const file = await downloadMedia(kind, v.url, v.title || kind, { signal: job.signal, onProgress: (n) => { received = n; } });
@@ -170,18 +170,18 @@ async function saveMedia(kind, id) {
         if (isIOS) {
             // 아이폰은 누른 직후에만 저장 창을 열 수 있어, 다 받은 뒤 한 번 더 누르게 한다
             const canShare = navigator.canShare && navigator.canShare({ files: [file] });
-            showSavePanel('done', '다 받았어요. 저장할 곳을 골라 주세요', [['저장하기', async () => {
+            showSavePanel('done', T('다 받았어요. 저장할 곳을 골라 주세요'), [[T('저장하기'), async () => {
                 if (!canShare) { downloadFile(file); closeSavePanel(); return; }
                 try { await navigator.share({ files: [file] }); closeSavePanel(); } catch (e) { if (e.name !== 'AbortError') downloadFile(file); }
-            }], ['닫기', closeSavePanel]]);
+            }], [T('닫기'), closeSavePanel]]);
         } else {
             downloadFile(file);
-            showSavePanel('done', `${label}을 저장했어요 · ${(file.size / 1048576).toFixed(1)}MB`, [['닫기', closeSavePanel]]);
+            showSavePanel('done', T('{0}을 저장했어요 · {1}MB', label, (file.size / 1048576).toFixed(1)), [[T('닫기'), closeSavePanel]]);
         }
     } catch (e) {
-        if (job.signal.aborted) { closeSavePanel(); toast('저장을 취소했어요'); } else {
+        if (job.signal.aborted) { closeSavePanel(); toast(T('저장을 취소했어요')); } else {
             console.error('[저장] 실패:', e);
-            showSavePanel('error', `${label}을 받지 못했어요`, [['다시 시도', () => saveMedia(kind, id)], ['닫기', closeSavePanel]]);
+            showSavePanel('error', T('{0}을 받지 못했어요', label), [[T('다시 시도'), () => saveMedia(kind, id)], [T('닫기'), closeSavePanel]]);
         }
     } finally {
         clearInterval(timer);
@@ -193,10 +193,10 @@ window.addEventListener('beforeunload', (e) => { if (saving) e.preventDefault();
 async function shareLink(title, url) {
     noteUse('share');
     if (navigator.share) {
-        try { await navigator.share({ title, url }); } catch (e) { if (e.name !== 'AbortError') toast('공유하지 못했어요'); }
+        try { await navigator.share({ title, url }); } catch (e) { if (e.name !== 'AbortError') toast(T('공유하지 못했어요')); }
         return;
     }
-    try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); } catch (e) { toast('링크를 복사하지 못했어요'); }
+    try { await navigator.clipboard.writeText(url); toast(T('링크를 복사했어요')); } catch (e) { toast(T('링크를 복사하지 못했어요')); }
 }
 
 // 최근 본 영상

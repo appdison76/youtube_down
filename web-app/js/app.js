@@ -16,7 +16,7 @@ function placeAd() {
     const ad = document.querySelector('.ads-section');
     const page = document.querySelector('.page:not([hidden])');
     const slot = page.querySelector('.ad-slot');
-    ad.hidden = !adsOn || page.id === 'recognition-page' && page.dataset.state !== 'result';
+    ad.hidden = !adsOn || LANG !== 'ko' || page.id === 'recognition-page' && page.dataset.state !== 'result';
     if (!ad.hidden && ad.parentNode !== slot) slot.append(ad);
 }
 
@@ -44,7 +44,7 @@ $('settings-btn').addEventListener('click', () => $('settings-dialog').showModal
 $('settings-mic').addEventListener('click', () => { $('settings-dialog').close(); openMicHelp(); });
 
 $('kakao-bar').hidden = !window.IN_APP;
-$('kakao-bar-app').textContent = window.IN_APP;
+$('kakao-bar-app').textContent = T(window.IN_APP);
 $('kakao-bar').addEventListener('click', window.openOutside);
 // 화면이 다 만들어진 뒤에 넘긴다: 페이지 맨 위에서 바로 넘기면 남은 화면이 열리다 멈춤
 if (window.IN_APP_AUTO) setTimeout(window.openOutside, 300);

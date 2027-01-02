@@ -25,6 +25,9 @@ h2 { font-size: 17px; font-weight: 700; }
 /* 틀 */
 .app-header, main { max-width: 640px; margin: 0 auto; padding: 0 20px; }
 .app-header { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding-top: env(safe-area-inset-top); }
+:lang(ja) body, :lang(zh) body { word-break: normal; }
+.lang { min-height: 44px; max-width: 108px; margin-left: auto; padding: 0 4px; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: 14px; }
+.lang option { background: #15151F; color: #F6F5FB; }
 .brand { font-size: 19px; font-weight: 700; min-height: 44px; }
 main { padding-bottom: calc(var(--tabs-h) + 32px); }
 .icon-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; }

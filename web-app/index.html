@@ -41,20 +41,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+    <script src="js/i18n.js?v=20"></script>
     <!-- 꾸밈이 늦게 와도 흰 화면이 번쩍이지 않게 바탕색만 먼저 -->
     <style>html{background:#090911}</style>
     <!-- 캐시 무효화: CSS/JS 수정 후 아래 v= 숫자만 올리면 새로 불러옴 (한 곳만 수정하면 됨).
          이 주소를 스크립트로 바꾸지 말 것: 꾸밈을 기다리지 않아 글자만 먼저 보이게 됨 -->
-    <link rel="stylesheet" href="css/styles.css?v=19" id="link-css">
+    <link rel="stylesheet" href="css/styles.css?v=20" id="link-css">
     <link rel="manifest" href="manifest.json" id="link-manifest">
     <script>
         window.CACHE_V = document.getElementById('link-css').getAttribute('href').split('v=')[1];
-        document.getElementById('link-manifest').href = 'manifest.json?v=' + window.CACHE_V;
+        document.getElementById('link-manifest').href = (LANG === 'ko' ? 'manifest.json?v=' : 'manifest-en.json?v=') + window.CACHE_V;
     </script>
 </head>
 <body>
     <header class="app-header">
         <button type="button" id="header-home-btn" class="brand" aria-label="멜로디 스냅, 듣기 홈으로">Melody Snap</button>
+        <select id="lang-select" class="lang" aria-label="언어"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option></select>
         <button type="button" id="settings-btn" class="icon-btn" aria-label="설정" data-icon="settings"></button>
     </header>
 
@@ -169,7 +171,8 @@
     <!-- 쿠팡 파트너스: 배너는 하나뿐이라, 보고 있는 화면의 .ad-slot으로 옮겨 보여 준다 (app.js placeAd) -->
     <div class="ads-section" hidden>
         <div id="coupang-banner">
-            <script src="https://ads-partners.coupang.com/g.js"></script>
+            <!-- 쿠팡은 한국에서만 쓸 수 있어 한국어 화면에서만 불러온다 -->
+            <script>if (LANG === 'ko') document.write('<script src="https://ads-partners.coupang.com/g.js"><\/script>');</script>
             <script>
                 (function(){
                     var w = window.innerWidth;
@@ -209,7 +212,9 @@
     </div>
     <div id="toast" class="toast" role="status" hidden></div>
 
+    <script>document.write('<script src="js/lang-web.js?v=' + window.CACHE_V + '"><\/script>');</script>
     <script>
+        translatePage();
         (function(){ ['indexeddb','api','ui','usage','recognition','search','library','app'].forEach(function (n) {
             document.write('<script src="js/' + n + '.js?v=' + window.CACHE_V + '"><\/script>');
         }); })();
