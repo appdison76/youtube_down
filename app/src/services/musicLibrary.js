@@ -12,9 +12,10 @@ import { plainFileName, songName, videoIdOf } from './songName';
 
 /**
  * 「내 음악」의 노래 목록. 앱에 저장한 것과 폰에 있는 것을 같은 모양으로 모은다.
- * song = { id, uri, title, artist, album, art, artZoom, source: 'app' | 'phone', isVideo, videoId, addedAt, size, playlist_ids, playlistPlace, plays, lastPlayed, copies, file }
+ * song = { id, uri, title, artist, album, art, artZoom, source: 'app' | 'phone', isVideo, videoId, addedAt, size, playlist_ids, playlistPlace, plays, lastPlayed, copies, twin, file }
  * playlistPlace = { 재생목록 번호: 담은 순서 }, plays = 최근 한 달에 들은 횟수, lastPlayed = 마지막으로 들은 때
  * paths = copies 의 폴더와 파일 이름(음악만)
+ * twin = 같은 영상이 앱과 폰에 다 있음
  * copies = 같은 노래라서 감춘 것까지 포함한 폰의 파일 주소들, file = 앱에 저장한 파일 정보(getDownloadedFiles)
  */
 let state = { ready: false, songs: [], videos: [], playlists: [], permission: null, videoPermission: null };
@@ -127,7 +128,7 @@ const loadPhone = async (knownNames, appSongs) => {
   });
 };
 
-/** 폰의 영상. 앱에 저장한 것과 같은 영상은 그쪽의 copies 로 들어간다 */
+/** 폰의 영상. 앱에 저장한 것과 같은 영상도 따로 보여 누른 것만 지우게 한다. 서로 twin 으로 표시하고 이름과 링크는 같이 쓴다 */
 const loadPhoneVideos = async (knownNames, appVideos) => {
   const byId = new Map(appVideos.filter((v) => v.videoId).map((v) => [v.videoId, v]));
   const bySize = new Map(appVideos.filter((v) => v.size).map((v) => [v.size, v]));
@@ -141,15 +142,12 @@ const loadPhoneVideos = async (knownNames, appVideos) => {
     if (videoId && title) linked.set(title, [...(linked.get(title) || []), { videoId, duration: m.duration }]);
   });
   const linkOf = (m) => linked.get(titleOf(m).toLowerCase())?.find((v) => m.duration > 0 && Math.abs(v.duration - m.duration) < 2000)?.videoId || null;
-  return found.flatMap((m) => {
+  return found.map((m) => {
     const videoId = videoIdOf(m.fileName);
     const same = byId.get(videoId) || bySize.get(m.size);
-    if (same) {
-      same.copies.push(m.uri);
-      return [];
-    }
-    const name = knownNames.get(videoId) || knownNames.get(m.uri) || { title: titleOf(m) || m.fileName, artist: '' };
-    return [{
+    if (same) same.twin = true;
+    const name = knownNames.get(videoId) || knownNames.get(m.uri) || (same && { title: same.title, artist: same.artist }) || { title: titleOf(m) || m.fileName, artist: '' };
+    return {
       id: m.uri,
       uri: m.uri,
       ...name,
@@ -158,7 +156,7 @@ const loadPhoneVideos = async (knownNames, appVideos) => {
       artZoom: 1,
       source: 'phone',
       isVideo: true,
-      videoId: videoId || linkOf(m),
+      videoId: videoId || same?.videoId || linkOf(m),
       addedAt: m.addedAt,
       size: m.size,
       duration: m.duration,
@@ -166,8 +164,9 @@ const loadPhoneVideos = async (knownNames, appVideos) => {
       fileName: m.fileName,
       folder: m.folder.split('/').filter(Boolean).pop() || '',
       copies: [m.uri],
+      twin: !!same,
       file: null,
-    }];
+    };
   });
 };
 

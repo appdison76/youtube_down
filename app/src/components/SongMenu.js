@@ -52,14 +52,15 @@ export default function SongMenu({ song, onClose, onLeave, onPick }) {
     const name = `${song.title}\n\n`;
     const cancel = { text: t.cancel, style: 'cancel' };
     if (song.source === 'app' && song.copies.length) {
-      Alert.alert(question, `${name}${song.isVideo ? t.deleteAlsoPhoneVideo : t.deleteAlsoPhone} ${t.deleteForever}`, [
+      Alert.alert(question, `${name}${t.deleteAlsoPhone} ${t.deleteForever}`, [
         cancel,
         { text: t.deleteAppOnly, onPress: remove(false) },
         { text: t.deleteBoth, style: 'destructive', onPress: remove(true) },
       ]);
     } else {
       const copies = song.copies.length > 1 ? `${t.deleteCopies.replace('{n}', song.copies.length)} ` : '';
-      Alert.alert(question, `${name}${copies}${t.deleteForever}`, [cancel, { text: t.delete, style: 'destructive', onPress: remove(true) }]);
+      const twin = song.twin ? `${song.source === 'app' ? t.deleteInAppOnly : t.deleteInPhoneOnly} ` : '';
+      Alert.alert(question, `${name}${twin}${copies}${t.deleteForever}`, [cancel, { text: t.delete, style: 'destructive', onPress: remove(true) }]);
     }
   };
 
